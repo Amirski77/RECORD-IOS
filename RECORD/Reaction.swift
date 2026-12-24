@@ -41,8 +41,66 @@ func fetchReactions(postIDs: [Int]) async -> [Reaction] {
     }
 }
 
+// MARK: - The kinds of reaction
+//
+// The database keeps the four quick ones as words ("fire"). Any other reaction
+// is kept as the emoji itself ("🦋"). Old reactions are words, so they still work.
+
+// The four quick ones, in the order they are shown.
+let quickReactions = ["fire", "heart", "sleepy", "poop"]
+
+// What to show for a reaction.
+func emoji(for type: String) -> String {
+    switch type {
+    case "fire":   "🔥"
+    case "heart":  "❤️"
+    case "sleepy": "😴"
+    case "poop":   "💩"
+    default:       isOneEmoji(type) ? type : "❓"
+    }
+}
+
+// The other way round: what to save for an emoji. Choosing 🔥 on the keyboard
+// is the same as tapping the quick one, so both count together.
+func reactionType(for text: String) -> String {
+    quickReactions.first { emoji(for: $0) == text } ?? text
+}
+
+// What VoiceOver says for each one. Nothing on screen uses words.
+func reactionName(for type: String) -> String {
+    switch type {
+    case "fire":   "Fire"
+    case "heart":  "Love it"
+    case "sleepy": "Sleepy"
+    case "poop":   "Trash"
+    default:       type        // VoiceOver knows the name of every emoji
+    }
+}
+
+// True for exactly one emoji. Swift counts what you see as one character, so 👨‍👩‍👧
+// and 👍🏽 count as 1 even though each is stored as several code points.
+// The server checks this again, and its answer is the one that counts.
+func isOneEmoji(_ text: String) -> Bool {
+    guard text.count == 1, let first = text.unicodeScalars.first else { return false }
+    let parts = text.unicodeScalars
+
+    // Nothing but emoji pieces: no accents stuck on top.
+    let glue: Set<UInt32> = [0xFE0F, 0x200D, 0x20E3]     // "in colour", "joined to", keycap
+    guard parts.allSatisfy({ part in
+        part.properties.isEmoji || glue.contains(part.value) || (0xE0020...0xE007F).contains(part.value)
+    }) else { return false }
+
+    // "1" is part of 1️⃣, so Swift calls a plain 1 an emoji too. It isn't.
+    if first.isASCII { return parts.contains { $0.value == 0x20E3 } }
+
+    // Some, like ™, are plain text unless they are followed by "in colour".
+    return first.properties.isEmojiPresentation || parts.count > 1
+}
+
+// MARK: - Counting
+
 // Turn a flat list of reactions into: counts per post per type.
-// Shape: [postID: [type: count]]  e.g. [42: ["fire": 3, "heart": 1]]
+// Shape: [postID: [type: count]]  e.g. [42: ["fire": 3, "🦋": 1]]
 func countReactions(_ reactions: [Reaction]) -> [Int: [String: Int]] {
     var counts: [Int: [String: Int]] = [:]
     for r in reactions {
@@ -51,28 +109,21 @@ func countReactions(_ reactions: [Reaction]) -> [Int: [String: Int]] {
     return counts
 }
 
-// The four reactions, in the order they are shown.
-let reactionTypes = ["fire", "heart", "sleepy", "poop"]
+// What the React button says: the three most used, then how many in total.
+// e.g. "🔥❤️🦋 12". Empty when nobody has reacted.
+func reactionSummary(_ counts: [String: Int]) -> String {
+    let used = counts.filter { $0.value > 0 }
+    guard !used.isEmpty else { return "" }
 
-// What VoiceOver says for each one. Nothing on screen uses words.
-func reactionName(for type: String) -> String {
-    switch type {
-    case "fire":   "Fire"
-    case "heart":  "Love it"
-    case "sleepy": "Sleepy"
-    default:       "Trash"
+    // When two are used equally, the quick ones go first, in their own order.
+    func place(_ type: String) -> Int { quickReactions.firstIndex(of: type) ?? quickReactions.count }
+    let sorted = used.keys.sorted { a, b in
+        if used[a] != used[b] { return used[a]! > used[b]! }
+        if place(a) != place(b) { return place(a) < place(b) }
+        return a < b
     }
-}
-
-// Map a reaction type to the emoji shown in the UI.
-func emoji(for type: String) -> String {
-    switch type {
-    case "fire": return "🔥"
-    case "heart": return "❤️"
-    case "sleepy": return "😴"
-    case "poop": return "💩"
-    default: return "❓"
-    }
+    let total = used.values.reduce(0, +)
+    return sorted.prefix(3).map(emoji(for:)).joined() + " \(total)"
 }
 
 // Find MY reaction on each post: [postID: myType]  e.g. [42: "fire"]

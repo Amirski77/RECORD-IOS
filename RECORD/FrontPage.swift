@@ -107,17 +107,28 @@ struct ServiceLinks: View {
 /// MainTabView), because a tap anywhere else has to close it.
 final class ReactionPicker: ObservableObject {
     @Published private(set) var openPost: Int?     // nil = closed
+    @Published var isChoosing = false              // the emoji keyboard is up
 
     // Where the row and the React button are, so a tap on them isn't "outside".
     var rowFrame = CGRect.zero
     var buttonFrame = CGRect.zero
 
     func toggle(_ postID: Int) {
+        isChoosing = false
         openPost = openPost == postID ? nil : postID
     }
 
     func close() {
+        isChoosing = false
         openPost = nil
+    }
+
+    func chooseEmoji() {
+        if EmojiKeyboard.isAvailable {
+            isChoosing.toggle()
+        } else {
+            AppLog.tell("Turn on the Emoji keyboard first: Settings, General, Keyboard, Keyboards.")
+        }
     }
 
     func closeIfOutside(_ point: CGPoint) {
@@ -132,14 +143,7 @@ struct ReactionButton: View {
     let isOpen: Bool
     let onTap: () -> Void
 
-    private var summary: String {
-        reactionTypes
-            .compactMap { type in
-                guard let n = counts[type], n > 0 else { return nil }
-                return "\(emoji(for: type)) \(n)"
-            }
-            .joined(separator: "  ")
-    }
+    private var summary: String { reactionSummary(counts) }
 
     var body: some View {
         Button(action: onTap) {
@@ -161,13 +165,22 @@ struct ReactionButton: View {
 }
 
 /// The emojis, side by side, no words. A pink dot marks yours.
+/// The four quick ones, then your own if it's a different one, then a plus.
 struct ReactionRow: View {
     let mine: String?
-    let onPick: (String) -> Void
+    let onPick: (String) -> Void       // tapped in the row: adds, switches or removes
+    let onChoose: (String) -> Void     // chosen on the keyboard: adds or switches
+
+    @EnvironmentObject private var picker: ReactionPicker
+
+    private var types: [String] {
+        guard let mine, !quickReactions.contains(mine) else { return quickReactions }
+        return quickReactions + [mine]
+    }
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(reactionTypes, id: \.self) { type in
+            ForEach(types, id: \.self) { type in
                 Button {
                     onPick(type)
                 } label: {
@@ -186,6 +199,24 @@ struct ReactionRow: View {
                 .accessibilityLabel(reactionName(for: type))
                 .accessibilityAddTraits(mine == type ? .isSelected : [])
                 .accessibilityHint(mine == type ? "Removes your reaction" : "")
+            }
+
+            Button {
+                picker.chooseEmoji()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Color.recordText)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressDown())
+            .accessibilityLabel("Another emoji")
+            .background {
+                if picker.isChoosing {
+                    EmojiKeyboard(onPick: { onChoose(reactionType(for: $0)) },
+                                  onClose: { if picker.isChoosing { picker.isChoosing = false } })
+                }
             }
         }
         .padding(.horizontal, 6)
@@ -311,8 +342,9 @@ struct RecordPage: View {
                 .onGeometryChange(for: CGRect?.self) { isReacting ? $0.frame(in: .global) : nil } action: {
                     if let frame = $0 { picker.buttonFrame = frame }
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 ServiceLinks(spotify: post.spotify_url, apple: post.apple_music_url)
+                    .layoutPriority(1)     // measured first, so the button can never push these away
             }
             // The emojis float just above the React button.
             .overlay(alignment: .topLeading) {
@@ -320,6 +352,9 @@ struct RecordPage: View {
                     if isReacting {
                         ReactionRow(mine: mine) { type in
                             onReact(type)
+                            picker.close()
+                        } onChoose: { type in
+                            if type != mine { onReact(type) }     // yours already: keep it
                             picker.close()
                         }
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
