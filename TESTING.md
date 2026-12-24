@@ -13,7 +13,8 @@ Last run: 24 December 2026, iPhone 17 Pro simulator, iOS 26.5.
   The app does its part. The real server still has to be checked.
 - **PARTLY** and **NOT TESTED**: the line says what is missing.
 
-Nothing here has been run on a real iPhone yet.
+The first run on a real iPhone was on 24 December. It found the four problems at the bottom of this list.
+The other lines have not been marked for the iPhone yet.
 
 ## Start
 - [x] Builds with no errors, and all tests pass: **PASS** (32 of 32 tests)
@@ -86,3 +87,16 @@ Checked on screen in the practice copy.
 - [x] Friends: the last person scrolls clear of the tab bar: **PASS**
 - [x] Friends: the page scrolls when your finger starts on a friend's row, and swipe to remove still works: **PASS**
 - [x] "Couldn't load your account" says to close and reopen the app, and that works. Pulling never did: **PASS**
+
+## Fixed after the first run on a real iPhone
+Checked on screen in the practice copy. Still to check on the iPhone.
+- [x] React opens one row of emojis just above the button, and the song title stays clear.
+      Tried with a short note, a long note and no note: **PASS**
+- [x] Tap an emoji to react, tap another to switch, tap yours to remove it. A pink dot marks yours: **PASS**
+- [x] Tapping the cover, the tab bar or React again closes the row: **PASS**
+- [x] Each emoji is 48 points wide and high, and keeps its name for VoiceOver: **PASS** for the size and the names.
+      Not tried with VoiceOver switched on
+- [x] Diary: the last month scrolls clear of the tab bar, as a calendar and as a list: **PASS**
+- [x] Search, the Post page and Settings had the same problem. The last thing on each now scrolls clear: **PASS**.
+      Checked with extra large text, so the pages were long enough to scroll
+- [x] "1 of 1" is hidden when there is only one song: **PASS**

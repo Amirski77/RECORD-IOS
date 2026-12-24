@@ -111,7 +111,8 @@ struct PostConfirmView: View {
                 .padding(.top, 20)
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 20)
+            .padding(.top, 20)
+            .clearsTabBar()
             }
         }
         .navigationBarBackButtonHidden(false)

@@ -51,6 +51,19 @@ func countReactions(_ reactions: [Reaction]) -> [Int: [String: Int]] {
     return counts
 }
 
+// The four reactions, in the order they are shown.
+let reactionTypes = ["fire", "heart", "sleepy", "poop"]
+
+// What VoiceOver says for each one. Nothing on screen uses words.
+func reactionName(for type: String) -> String {
+    switch type {
+    case "fire":   "Fire"
+    case "heart":  "Love it"
+    case "sleepy": "Sleepy"
+    default:       "Trash"
+    }
+}
+
 // Map a reaction type to the emoji shown in the UI.
 func emoji(for type: String) -> String {
     switch type {

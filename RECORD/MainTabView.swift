@@ -37,6 +37,7 @@ struct MainTabView: View {
     @State private var diaryPath = NavigationPath()
     @State private var friendsPath = NavigationPath()
     @State private var isTyping = false     // the keyboard is on screen
+    @StateObject private var picker = ReactionPicker()
 
     var body: some View {
         TabView(selection: $selection) {
@@ -63,6 +64,13 @@ struct MainTabView: View {
                     .transition(.opacity)
             }
         }
+        .environmentObject(picker)
+        // Tapping anywhere outside the emoji row closes it, the tab bar included.
+        .simultaneousGesture(
+            SpatialTapGesture(coordinateSpace: .global)
+                .onEnded { picker.closeIfOutside($0.location) },
+            isEnabled: picker.openPost != nil
+        )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.2)) { isTyping = true }
         }
@@ -207,6 +215,14 @@ struct RecordTabBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(isActive ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+extension View {
+    /// The tab bar floats over every page. Put this on whatever is inside a
+    /// ScrollView, so the last thing on the page can scroll clear of the bar.
+    func clearsTabBar() -> some View {
+        padding(.bottom, RecordTabBar.height + 12)
     }
 }
 

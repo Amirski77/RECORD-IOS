@@ -70,8 +70,7 @@ struct FriendsView: View {
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
-                    // The tab bar floats over the page, so leave room to scroll clear of it.
-                    .padding(.bottom, RecordTabBar.height + 12)
+                    .clearsTabBar()
                 }
                 .refreshable { await load() }
             }

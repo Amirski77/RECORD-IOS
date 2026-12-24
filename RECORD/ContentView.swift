@@ -76,8 +76,7 @@ struct ContentView: View {
                     }
                 }
                 .padding(.top, 12)
-                // The tab bar floats over the page, so leave room to scroll clear of it.
-                .padding(.bottom, RecordTabBar.height + 12)
+                .clearsTabBar()
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: needsSong)
             }
             .scrollIndicators(.hidden)

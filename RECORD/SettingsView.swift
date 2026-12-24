@@ -105,7 +105,8 @@ struct SettingsView: View {
                     .disabled(deleting)
                 }
                 .padding(.horizontal, 24)
-                .padding(.vertical, 12)
+                .padding(.top, 12)
+                .clearsTabBar()
             }
         }
         .navigationTitle("")

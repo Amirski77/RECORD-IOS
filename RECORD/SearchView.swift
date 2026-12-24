@@ -112,6 +112,7 @@ struct SearchView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    .clearsTabBar()
                 }
                 
                 Spacer()

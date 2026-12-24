@@ -17,6 +17,7 @@ private struct TodayWithRealCovers: View {
                          ("tomas", "Clipse Grindin", "that beat is still from the future")]
 
     @StateObject private var audio = AudioPlayer()
+    @StateObject private var picker = ReactionPicker()
     @State private var posts: [TodayFeedItem] = []
     @State private var currentID: Int?
     @State private var mine: [Int: String] = [:]
@@ -41,6 +42,7 @@ private struct TodayWithRealCovers: View {
                          onReselect: { _ in })
         }
         .environmentObject(audio)
+        .environmentObject(picker)
         .preferredColorScheme(.dark)
         .task {
             for (index, pick) in picks.enumerated() {

@@ -125,7 +125,8 @@ struct ProfileView: View {
                     }
                 }
                 .padding(.horizontal, 24)
-                .padding(.vertical, 12)
+                .padding(.top, 12)
+                .clearsTabBar()
             }
             .refreshable { await load() }
         }

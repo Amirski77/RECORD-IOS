@@ -8,6 +8,7 @@
 //  The look in one line: plain black, one song at a time, a big cover.
 //
 
+import Combine
 import SwiftUI
 
 // MARK: - Covers
@@ -102,17 +103,37 @@ struct ServiceLinks: View {
 
 // MARK: - Reactions
 
-/// One control that fits anywhere: shows the reactions so far, and opens
-/// Apple's own menu to add, switch or remove yours.
-struct ReactionMenu: View {
+/// Remembers which song has its emoji row open. It lives above the pages (see
+/// MainTabView), because a tap anywhere else has to close it.
+final class ReactionPicker: ObservableObject {
+    @Published private(set) var openPost: Int?     // nil = closed
+
+    // Where the row and the React button are, so a tap on them isn't "outside".
+    var rowFrame = CGRect.zero
+    var buttonFrame = CGRect.zero
+
+    func toggle(_ postID: Int) {
+        openPost = openPost == postID ? nil : postID
+    }
+
+    func close() {
+        openPost = nil
+    }
+
+    func closeIfOutside(_ point: CGPoint) {
+        if !rowFrame.contains(point) && !buttonFrame.contains(point) { close() }
+    }
+}
+
+/// Shows the reactions so far. Tapping it opens or closes the emoji row.
+struct ReactionButton: View {
     let counts: [String: Int]
     let mine: String?
-    let onPick: (String) -> Void
-
-    private static let types = ["fire", "heart", "sleepy", "poop"]
+    let isOpen: Bool
+    let onTap: () -> Void
 
     private var summary: String {
-        Self.types
+        reactionTypes
             .compactMap { type in
                 guard let n = counts[type], n > 0 else { return nil }
                 return "\(emoji(for: type)) \(n)"
@@ -121,19 +142,7 @@ struct ReactionMenu: View {
     }
 
     var body: some View {
-        Menu {
-            ForEach(Self.types, id: \.self) { type in
-                Button {
-                    onPick(type)
-                } label: {
-                    if mine == type {
-                        Label("\(emoji(for: type))  Remove", systemImage: "checkmark")
-                    } else {
-                        Text("\(emoji(for: type))  \(name(for: type))")
-                    }
-                }
-            }
-        } label: {
+        Button(action: onTap) {
             Text(summary.isEmpty ? "React" : summary)
                 .font(.sans(15, .medium))
                 .foregroundStyle(Color.recordText)
@@ -144,17 +153,44 @@ struct ReactionMenu: View {
                 .contentShape(Capsule())
                 .glassEffect(.regular.interactive(), in: .capsule)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(summary.isEmpty ? "React" : "Reactions, \(summary)")
+        .accessibilityHint(isOpen ? "Closes the emojis" : "Shows the emojis")
         .sensoryFeedback(.selection, trigger: mine)
     }
+}
 
-    private func name(for type: String) -> String {
-        switch type {
-        case "fire":   "Fire"
-        case "heart":  "Love it"
-        case "sleepy": "Sleepy"
-        default:       "Trash"
+/// The emojis, side by side, no words. A pink dot marks yours.
+struct ReactionRow: View {
+    let mine: String?
+    let onPick: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(reactionTypes, id: \.self) { type in
+                Button {
+                    onPick(type)
+                } label: {
+                    Text(emoji(for: type))
+                        .font(.system(size: 26))
+                        .frame(width: 48, height: 48)
+                        .overlay(alignment: .bottom) {
+                            Circle()
+                                .fill(Color.recordAccent)
+                                .frame(width: 5, height: 5)
+                                .opacity(mine == type ? 1 : 0)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressDown())
+                .accessibilityLabel(reactionName(for: type))
+                .accessibilityAddTraits(mine == type ? .isSelected : [])
+                .accessibilityHint(mine == type ? "Removes your reaction" : "")
+            }
         }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .glassEffect(.regular, in: .capsule)
     }
 }
 
@@ -168,12 +204,14 @@ struct EditionPager: View {
     @Binding var currentID: Int?
     let onReact: (Int, String) -> Void
 
+    @EnvironmentObject private var picker: ReactionPicker
+
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 48) {   // wide enough that the next cover never peeks in
                 ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
                     RecordPage(post: post,
-                               position: "\(index + 1) of \(posts.count)",
+                               position: posts.count > 1 ? "\(index + 1) of \(posts.count)" : nil,
                                counts: counts[post.id] ?? [:],
                                mine: mine[post.id],
                                onReact: { onReact(post.id, $0) })
@@ -188,6 +226,8 @@ struct EditionPager: View {
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
         .sensoryFeedback(.selection, trigger: currentID)
+        .onChange(of: currentID) { picker.close() }     // swiped to another song
+        .onDisappear { picker.close() }
     }
 }
 
@@ -195,12 +235,17 @@ struct EditionPager: View {
 /// clear of the tab bar.
 struct RecordPage: View {
     let post: TodayFeedItem
-    let position: String
+    let position: String?     // "1 of 3", or nothing when it's the only song
     let counts: [String: Int]
     let mine: String?
     let onReact: (String) -> Void
 
     @EnvironmentObject private var audio: AudioPlayer
+    @EnvironmentObject private var picker: ReactionPicker
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isReacting: Bool { picker.openPost == post.id }
+    private var hasNote: Bool { !(post.note ?? "").isEmpty }
 
     private var isPlaying: Bool {
         post.preview_url != nil && audio.currentlyPlayingURL == post.preview_url
@@ -224,9 +269,11 @@ struct RecordPage: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the diary")
                 Spacer()
-                Text(position)
-                    .font(.sans(15))
-                    .foregroundStyle(Color.recordSecondary)
+                if let position {
+                    Text(position)
+                        .font(.sans(15))
+                        .foregroundStyle(Color.recordSecondary)
+                }
             }
 
             SpinningCover(url: coverURL(post.album_art_url, pixels: 1000),
@@ -250,7 +297,7 @@ struct RecordPage: View {
                 .foregroundStyle(Color.recordSecondary)
                 .lineLimit(1)
 
-            if let note = post.note, !note.isEmpty {
+            if let note = post.note, hasNote {
                 Text(note)
                     .font(.displayItalic(21))
                     .fixedSize(horizontal: false, vertical: true)
@@ -258,13 +305,36 @@ struct RecordPage: View {
             }
 
             HStack(spacing: 4) {
-                ReactionMenu(counts: counts, mine: mine, onPick: onReact)
+                ReactionButton(counts: counts, mine: mine, isOpen: isReacting) {
+                    picker.toggle(post.id)
+                }
+                .onGeometryChange(for: CGRect?.self) { isReacting ? $0.frame(in: .global) : nil } action: {
+                    if let frame = $0 { picker.buttonFrame = frame }
+                }
                 Spacer()
                 ServiceLinks(spotify: post.spotify_url, apple: post.apple_music_url)
             }
-            .padding(.top, 14)
+            // The emojis float just above the React button.
+            .overlay(alignment: .topLeading) {
+                ZStack {
+                    if isReacting {
+                        ReactionRow(mine: mine) { type in
+                            onReact(type)
+                            picker.close()
+                        }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            picker.rowFrame = $0
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottomLeading)))
+                    }
+                }
+                .alignmentGuide(.top) { $0[.bottom] + 6 }     // its bottom edge, 6 above the button
+            }
+            // Without a note the title is close by, so the button steps down a little.
+            .padding(.top, isReacting && !hasNote ? 42 : 14)
         }
         .foregroundStyle(Color.recordText)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: isReacting)
     }
 }
 
