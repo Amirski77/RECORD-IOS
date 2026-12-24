@@ -150,15 +150,24 @@ struct ReactionButton: View {
             Text(summary.isEmpty ? "React" : summary)
                 .font(.sans(15, .medium))
                 .foregroundStyle(Color.recordText)
-                .underline(mine != nil, color: .recordAccent)
                 .lineLimit(1)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
                 .contentShape(Capsule())
+                // A thin pink ring when you have reacted. It is always there, just
+                // invisible, and it takes no space, so nothing moves.
+                .overlay {
+                    Capsule()
+                        .strokeBorder(Color.recordAccent, lineWidth: 1.5)
+                        .padding(1)     // the glass tints whatever touches its very edge
+                        .opacity(mine == nil ? 0 : 1)
+                        .animation(.easeInOut(duration: 0.3), value: mine == nil)
+                }
                 .glassEffect(.regular.interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(summary.isEmpty ? "React" : "Reactions, \(summary)")
+        .accessibilityValue(mine.map { "Yours: \(reactionName(for: $0))" } ?? "")
         .accessibilityHint(isOpen ? "Closes the emojis" : "Shows the emojis")
         .sensoryFeedback(.selection, trigger: mine)
     }
