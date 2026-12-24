@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
     // 1. Load (and if needed, refresh) the connection.
     const { data: conn, error: connErr } = await admin
       .from("spotify_connections")
-      .select("spotify_user_id, refresh_token, access_token, expires_at")
+      .select("refresh_token, access_token, expires_at")
       .eq("user_id", userId)
       .single();
     if (connErr || !conn) return json({ error: "Spotify isn't connected" }, 400);
@@ -153,7 +153,8 @@ Deno.serve(async (req) => {
 
     async function createPlaylist() {
       const createRes = await fetch(
-        `https://api.spotify.com/v1/users/${conn.spotify_user_id}/playlists`,
+        // Spotify removed /users/{id}/playlists for development apps in 2026.
+        "https://api.spotify.com/v1/me/playlists",
         {
           method: "POST",
           headers: {
@@ -178,7 +179,7 @@ Deno.serve(async (req) => {
     }
 
     // 4. Full replace of the track list — safe to repeat, self-healing.
-    let putRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
+    let putRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -190,7 +191,7 @@ Deno.serve(async (req) => {
     if (putRes.status === 404) {
       // The playlist was unfollowed/deleted on Spotify's side. Recreate it.
       await createPlaylist();
-      putRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
+      putRes = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
         method: "PUT",
         headers: {
           Authorization: `Bearer ${accessToken}`,

@@ -20,12 +20,12 @@ struct AvatarView: View {
     
     var body: some View {
         Circle()
-            .fill(Color.recordAccent)
+            .fill(Color.recordAvatarFill)
             .frame(width: size, height: size)
             .overlay(
                 Text(initial)
-                    .font(.sans(size * 0.45, .bold))
-                    .foregroundStyle(.black)
+                    .font(.sans(size * 0.42, .medium))
+                    .foregroundStyle(Color.recordText)
             )
     }
 }

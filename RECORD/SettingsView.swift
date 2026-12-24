@@ -49,6 +49,7 @@ struct SettingsView: View {
     @State private var deleting = false
     @State private var errorMessage: String?
     @State private var saveTask: Task<Void, Never>?
+    @State private var inviteLink: URL?     // nil until the server gives us a code
 
     var body: some View {
         ZStack {
@@ -57,13 +58,17 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
 
-                    // LISTENING
-                    sectionHeader("LISTENING")
+                    Text("Settings")
+                        .font(.display(34))
+                        .foregroundStyle(Color.recordText)
+                        .accessibilityAddTraits(.isHeader)
 
-                    Text("Where friends can find you.")
-                        .font(.sans(12.5))
+                    // LISTENING
+                    sectionHeader("Listening")
+
+                    Text("Where friends can find you")
+                        .font(.sans(14))
                         .foregroundStyle(Color.recordSecondary)
-                        .padding(.bottom, 14)
 
                     connectRow(.spotify, connected: spotifyConnected,
                                detail: spotifyConnected ? spotifyProfile : nil)
@@ -71,43 +76,46 @@ struct SettingsView: View {
                     connectRow(.appleMusic, connected: !appleMusicProfile.isEmpty)
 
                     // ACCOUNT
-                    sectionHeader("ACCOUNT")
+                    sectionHeader("Account")
+
+                    if let inviteLink {
+                        ShareLink(item: inviteLink,
+                                  message: Text("Share one song a day with me on RECORD.")) {
+                            row("Invite a friend", icon: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.plain)
+                        divider
+                    }
 
                     Button {
                         Task { await signOut() }
                     } label: {
-                        Text("Sign Out")
-                            .font(.sans(14))
-                            .foregroundStyle(Color.recordText)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(Color.recordCardBorder, lineWidth: 1)
-                            )
+                        row("Sign out", icon: "rectangle.portrait.and.arrow.right")
                     }
                     .buttonStyle(.plain)
-                    .padding(.top, 10)
+                    divider
 
                     Button {
                         showDeleteConfirm = true
                     } label: {
-                        Text(deleting ? "Deleting…" : "Delete Account")
-                            .font(.sans(12.5))
-                            .foregroundStyle(Color.recordDanger)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
+                        row(deleting ? "Deleting…" : "Delete account", icon: "trash",
+                            color: .recordDanger)
                     }
                     .buttonStyle(.plain)
                     .disabled(deleting)
-                    .padding(.top, 4)
                 }
-                .padding(24)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
             }
         }
-        .navigationTitle("Settings")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await loadLinks() }
+        .task {
+            await loadLinks()
+            if inviteLink == nil, let code = await fetchMyInviteCode() {
+                inviteLink = inviteURL(for: code)
+            }
+        }
         .sheet(item: $editing) { service in
             ConnectSheet(
                 service: service,
@@ -159,22 +167,22 @@ struct SettingsView: View {
         return Button {
             editing = service
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 Image(service.logo)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 20, height: 20)
+                    .frame(width: 24, height: 24)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(service.name)
-                        .font(.sans(14))
+                        .font(.sans(17))
                         .foregroundStyle(Color.recordText)
                     Text(connected ? "Connected" : "Not connected")
-                        .font(.sans(11.5))
-                        .foregroundStyle(connected ? Color.recordAccentMid : Color.recordTertiary)
+                        .font(.sans(14))
+                        .foregroundStyle(Color.recordSecondary)
                     if let detail, !detail.isEmpty {
                         Text(detail)
-                            .font(.sans(10.5))
+                            .font(.sans(13))
                             .foregroundStyle(Color.recordTertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -193,24 +201,35 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
+    /// A small line drawing, then the words.
+    private func row(_ title: String, icon: String, color: Color = .recordText) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .light))
+                .frame(width: 24, height: 24)
+            Text(title)
+                .font(.sans(17))
+            Spacer()
+        }
+        .foregroundStyle(color)
+        .padding(.vertical, 17)
+        .contentShape(Rectangle())
+    }
+
     private var divider: some View {
         Rectangle()
             .fill(Color.recordSeparator)
             .frame(height: 1)
+            .padding(.leading, 40)      // starts under the words
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        HStack(spacing: 14) {
-            Text(title)
-                .font(.sans(11, .medium))
-                .tracking(1)
-                .foregroundStyle(Color.recordTertiary)
-            Rectangle()
-                .fill(Color.recordRule)
-                .frame(height: 1)
-        }
-        .padding(.top, 30)
-        .padding(.bottom, 6)
+        Text(title)
+            .font(.sans(19, .medium))
+            .foregroundStyle(Color.recordText)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 26)
+            .padding(.bottom, 4)
     }
 
     // MARK: - Data
@@ -230,7 +249,7 @@ struct SettingsView: View {
             spotifyConnected = row.spotify_connected
         } catch {
             AppLog.quiet("settings links load", error)
-            errorMessage = "Couldn't load your settings. Pull to try again."
+            errorMessage = "Couldn't load your settings. Go back and open this page again."
         }
     }
 
@@ -456,6 +475,8 @@ struct ConnectSheet: View {
             let result = try await connectSpotify(using: webAuthenticationSession)
             onSpotifyConnected(result.profile_url)
             dismiss()
+        } catch SpotifyConnectError.cancelled {
+            // They changed their mind. Nothing went wrong.
         } catch SpotifyConnectError.notConfigured {
             errorMessage = "Spotify isn't set up in this build yet."
         } catch {

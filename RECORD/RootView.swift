@@ -11,6 +11,7 @@ import Supabase
 struct RootView: View {
     @StateObject private var session = Session()
     @StateObject private var audio = AudioPlayer()
+    @StateObject private var opening = Opening()
     @State private var isLoggedIn = false
     @State private var checking = true
     @State private var pendingInvite: String?
@@ -23,6 +24,10 @@ struct RootView: View {
                 Color.recordBG.ignoresSafeArea()
             } else if isLoggedIn {
                 MainTabView()
+                    .overlay {
+                        if opening.isPlaying { OpeningView(opening: opening) }
+                    }
+                    .environmentObject(opening)
                     .environmentObject(session)
                     .environmentObject(audio)
             } else {
@@ -52,7 +57,9 @@ struct RootView: View {
         .task {
             // check if there's already a logged-in session
             if (try? await supabase.auth.session) != nil {
+                opening.playIfNewDay()
                 isLoggedIn = true
+                checking = false       // show the app now, the name can follow
                 await session.refresh()
             }
             checking = false
@@ -60,10 +67,13 @@ struct RootView: View {
             // listen for login/logout changes
             for await state in supabase.auth.authStateChanges {
                 let loggedIn = state.session != nil
+                if loggedIn && !isLoggedIn { opening.playIfNewDay() }
                 isLoggedIn = loggedIn
                 if loggedIn {
                     await session.refresh()
                 } else {
+                    audio.stop()   // covers every way out: log out, delete, expiry
+                    opening.finish()
                     session.clear()
                 }
             }
@@ -78,6 +88,7 @@ struct RootView: View {
         pendingInvite = nil
         let result = await redeemInvite(code: code)
         redeemMessage = result.message
+        if result.ok { session.friendsVersion += 1 }
     }
 }
 

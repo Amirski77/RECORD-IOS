@@ -32,112 +32,90 @@ struct PostConfirmView: View {
     @State private var note = ""
     @State private var isPosting = false
     @State private var errorMessage: String?
-    @StateObject private var audio = AudioPlayer()
+    @EnvironmentObject private var audio: AudioPlayer
 
     // This lets us close this screen (pop back) after a successful post.
     @Environment(\.dismiss) private var dismiss
-
-    // Upscale the iTunes artwork: swap 100x100 → 600x600 for a crisp big image.
-    private var bigArtworkURL: URL? {
-        guard let raw = song.artworkUrl100 else { return nil }
-        return URL(string: raw.replacingOccurrences(of: "100x100", with: "600x600"))
-    }
 
     var body: some View {
         ZStack {
             Color.recordBG.ignoresSafeArea()
 
             ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
 
-                Text("YOUR RECORD · TODAY")
-                    .font(.sans(10, .medium))
-                    .tracking(1.5)
-                    .foregroundStyle(Color.recordAccent)
-
-                // BIG ALBUM ART
-                AsyncImage(url: bigArtworkURL) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    Color.recordSeparator
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                // SONG INFO
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(song.trackName)
-                        .font(.display(22, .bold))
-                        .foregroundStyle(Color.recordText)
-                    Text(song.artistName)
-                        .font(.sans(15))
-                        .foregroundStyle(Color.recordSecondary)
-                }
-                
-                // PLAY PREVIEW
-                if let preview = song.previewUrl {
-                    Button {
-                        audio.toggle(urlString: preview)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image( systemName: audio.currentlyPlayingURL == preview ? "pause.fill" : "play.fill")
-                                .font(.system(size: 13))
-                            Text(audio.currentlyPlayingURL == preview ? "Pause" : "Play preview")
-                                .font(.sans(13, .medium))
+                // THE SONG — small, because you've already chosen it
+                HStack(alignment: .center, spacing: 16) {
+                    Cover(url: coverURL(song.artworkUrl100, pixels: 600),
+                          label: "Cover of \(song.trackName)")
+                        .frame(width: 124)
+                        .overlay {
+                            PlayButton(preview: song.previewUrl, track: song.trackName, size: 48)
                         }
-                        .foregroundStyle(Color.recordAccent)
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 16)
-                        .overlay(
-                            Capsule().stroke(Color.recordAccent, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
 
-                // OPTIONAL NOTE — matches your web app's 280-char note field.
-                // `axis: .vertical` lets it grow to a few lines as you type.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.trackName)
+                            .font(.display(28))
+                            .tracking(-0.5)
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.7)
+                        Text(song.artistName)
+                            .font(.sans(15))
+                            .foregroundStyle(Color.recordSecondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color.recordText)
+
+                Rectangle()
+                    .fill(Color.recordRule)
+                    .frame(height: 1)
+                    .padding(.top, 20)
+
+                // THE NOTE — printed in the same italic your friends will read
                 TextField("", text: $note,
-                          prompt: Text("Add a note (optional)").foregroundColor(.recordTertiary),
+                          prompt: Text("Why this one today?")
+                            .foregroundStyle(Color.recordTertiary),
                           axis: .vertical)
-                    .lineLimit(2...5)
-                    .padding()
-                    .background(Color.recordSeparator)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .font(.displayItalic(26))
                     .foregroundStyle(Color.recordText)
+                    .tint(Color.recordAccent)
+                    .lineLimit(3...7)
+                    .padding(.top, 16)
+                    .accessibilityLabel("Note, optional")
                     .onChange(of: note) { _, newValue in
                         // hard cap at 280, same as web
                         if newValue.count > 280 { note = String(newValue.prefix(280)) }
                     }
 
+                Text(note.isEmpty ? "Optional" : "\(280 - note.count) characters left")
+                    .font(.sans(14))
+                    .foregroundStyle(Color.recordSecondary)
+                    .padding(.top, 8)
+
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.sans(12))
+                        .font(.sans(15, .medium))
                         .foregroundStyle(Color.recordDestructive)
+                        .padding(.top, 14)
                 }
 
-                // POST BUTTON
                 Button {
                     Task { await post() }
                 } label: {
-                    Text(isPosting ? "..." : "Post record  →")
-                        .font(.sans(15, .bold))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.recordAccent)
-                        .clipShape(Capsule())
+                    InkButtonLabel(title: isPosting ? "Posting" : "Post")
                 }
                 .buttonStyle(.plain)
                 .disabled(isPosting)
-
-                Spacer()
+                .padding(.top, 20)
             }
-            .padding(20)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
             }
         }
         .navigationBarBackButtonHidden(false)
+        .onDisappear { audio.stop() }   // leaving or posting ends the preview
         .onTapGesture {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
@@ -255,6 +233,7 @@ struct PostRow: Decodable {
         path: .constant(NavigationPath())
         )
     }
+    .environmentObject(AudioPlayer())
 }
 
 

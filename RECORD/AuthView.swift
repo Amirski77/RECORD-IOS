@@ -25,45 +25,52 @@ struct AuthView: View {
             VStack(alignment: .leading, spacing: 24) {
                 // WORDMARK
                 Text("RECORD")
-                    .font(.display(28, .bold))
+                    .font(.display(24))
                     .tracking(3)
+                    .padding(.leading, 3)
+                    .frame(maxWidth: .infinity)
                     .foregroundStyle(Color.recordText)
 
+                Spacer()
+
                 Text(isSignUp ? "Create your account" : "Welcome back")
-                    .font(.display(20, .bold))
+                    .font(.display(34))
                     .foregroundStyle(Color.recordText)
                 
                 // FIELDS
                 VStack(spacing: 12) {
                     if isSignUp {
-                        TextField("", text: $username, prompt: Text("Username").foregroundColor(.recordTertiary))
+                        TextField("", text: $username, prompt: Text("Username").foregroundColor(.recordSecondary))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .padding()
-                            .background(Color.recordSeparator)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .font(.sans(17))
+                            .padding(16)
+                            .background(Color.recordField)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                             .foregroundStyle(Color.recordText)
                     }
 
-                    TextField("", text: $email, prompt: Text("Email").foregroundColor(.recordTertiary))
+                    TextField("", text: $email, prompt: Text("Email").foregroundColor(.recordSecondary))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.emailAddress)
-                        .padding()
-                        .background(Color.recordSeparator)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .font(.sans(17))
+                        .padding(16)
+                        .background(Color.recordField)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                         .foregroundStyle(Color.recordText)
 
-                    SecureField("", text: $password, prompt: Text("Password").foregroundColor(.recordTertiary))
-                        .padding()
-                        .background(Color.recordSeparator)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    SecureField("", text: $password, prompt: Text("Password").foregroundColor(.recordSecondary))
+                        .font(.sans(17))
+                        .padding(16)
+                        .background(Color.recordField)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                         .foregroundStyle(Color.recordText)
                 }
                 // ERROR MESSAGE
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.sans(12))
+                        .font(.sans(15))
                         .foregroundStyle(Color.recordDestructive)
                 }
                 
@@ -71,13 +78,7 @@ struct AuthView: View {
                 Button {
                     Task { await handleAuth() }
                 } label: {
-                    Text(isLoading ? "..." : (isSignUp ? "Sign Up" : "Log In"))
-                        .font(.sans(15, .bold))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.recordAccent)
-                        .clipShape(Capsule())
+                    InkButtonLabel(title: isLoading ? "One moment" : (isSignUp ? "Sign up" : "Log in"))
                 }
                 .buttonStyle(.plain)
                 .disabled(isLoading)
@@ -88,11 +89,14 @@ struct AuthView: View {
                     errorMessage = nil
                 } label: {
                     Text(isSignUp ? "Already have an account? Log in" : "No account? Sign up")
-                        .font(.sans(13))
-                        .foregroundStyle(Color.recordSecondary)
+                        .font(.sans(15))
+                        .foregroundStyle(Color.recordText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
+                Spacer()
                 Spacer()
             }
             .padding(24)

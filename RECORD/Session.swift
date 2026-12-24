@@ -18,6 +18,11 @@ final class Session: ObservableObject {
     @Published var userID: String = ""
     @Published var username: String = ""
     @Published var avatarURL: String?
+    @Published var todayCover: String?     // cover of the song you posted today
+
+    /// Goes up by one when an invite link connects two people. Screens watch it
+    /// to reload, since the new friendship happened outside any of them.
+    @Published var friendsVersion = 0
 
     private nonisolated struct Row: Decodable {
         let username: String
@@ -50,5 +55,6 @@ final class Session: ObservableObject {
         userID = ""
         username = ""
         avatarURL = nil
+        todayCover = nil
     }
 }

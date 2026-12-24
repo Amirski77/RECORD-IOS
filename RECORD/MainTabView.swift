@@ -14,7 +14,7 @@ import SwiftUI
 // MARK: - Tabs
 
 enum RecordTab: Hashable, CaseIterable {
-    case today, diary, friends
+    case diary, today, friends     // left to right in the bar
 
     var label: String {
         switch self {
@@ -29,24 +29,51 @@ enum RecordTab: Hashable, CaseIterable {
 
 struct MainTabView: View {
     @State private var selection: RecordTab = .today
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var opening: Opening
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var todayPath = NavigationPath()
     @State private var diaryPath = NavigationPath()
     @State private var friendsPath = NavigationPath()
+    @State private var isTyping = false     // the keyboard is on screen
 
     var body: some View {
         TabView(selection: $selection) {
+            // Each tab hides Apple's own bar, or it shows behind ours.
             ContentView(path: $todayPath)
+                .toolbarVisibility(.hidden, for: .tabBar)
                 .tag(RecordTab.today)
 
             DiaryTabView(path: $diaryPath)
+                .toolbarVisibility(.hidden, for: .tabBar)
                 .tag(RecordTab.diary)
 
             FriendsView(path: $friendsPath)
+                .toolbarVisibility(.hidden, for: .tabBar)
                 .tag(RecordTab.friends)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            RecordTabBar(selection: $selection, onReselect: popToRoot)
+            // The keyboard would push the bar up over the page, so it steps aside.
+            if !isTyping {
+                RecordTabBar(selection: $selection,
+                             cover: session.todayCover,
+                             onReselect: popToRoot,
+                             onRecordFrame: { opening.tabFrame = $0 })
+                    .transition(.opacity)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { isTyping = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { isTyping = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // iPhones keep apps asleep for days, so a new day can start without
+            // a fresh launch. Never interrupt someone who is choosing a song.
+            guard phase == .active, todayPath.isEmpty else { return }
+            if opening.playIfNewDay() { selection = .today }
         }
         .background(Color.recordBG.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -124,28 +151,23 @@ struct DiaryTabView: View {
 // MARK: - The bar
 
 struct RecordTabBar: View {
+    static let height: CGFloat = 78     // the capsule and the gap under it
+
     @Binding var selection: RecordTab
+    let cover: String?                              // your song today, if you posted
     var onReselect: (RecordTab) -> Void
+    var onRecordFrame: (CGRect) -> Void = { _ in }  // tells the opening where to land
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 10) {
             ForEach(RecordTab.allCases, id: \.self) { tab in
                 item(tab)
             }
         }
-        .frame(height: 49)
-        .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color.recordBG.opacity(0.94)
-            }
-            .ignoresSafeArea(edges: .bottom)   // fills the home-indicator area
-        }
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.recordSeparator)
-                .frame(height: 1)
-        }
+        .padding(6)
+        .glassEffect(.regular, in: .capsule)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 4)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
@@ -159,15 +181,28 @@ struct RecordTabBar: View {
                 selection = tab
             }
         } label: {
-            VStack(spacing: 5) {
+            if tab == .today {
+                MiniRecord(cover: cover)
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .global)
+                    } action: { frame in
+                        onRecordFrame(frame)
+                    }
+                    .padding(3)
+                    .overlay {
+                        Circle().strokeBorder(Color.recordAccent.opacity(isActive ? 1 : 0),
+                                              lineWidth: 2.5)
+                            .padding(-2)
+                    }
+                    .contentShape(.circle)
+            } else {
                 TabIcon(tab: tab)
-                    .frame(width: 19, height: 19)
-                Text(tab.label)
-                    .font(.sans(10, isActive ? .bold : .medium))
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(isActive ? Color.recordAccent : Color.recordText)
+                    .frame(width: 58, height: 48)
+                    .background(Color.white.opacity(isActive ? 0.12 : 0), in: Capsule())
+                    .contentShape(Capsule())
             }
-            .foregroundStyle(isActive ? Color.recordAccent : Color.recordTertiary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)   // full-height hit target
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.label)
@@ -177,37 +212,51 @@ struct RecordTabBar: View {
 
 // MARK: - Icons
 //
-// Drawn, not SF Symbols. 19pt box, 1.6pt stroke, inherits foregroundStyle.
+// Drawn, not SF Symbols. 24pt box, 1.8pt stroke, inherits foregroundStyle.
+// Today has no icon: it is the record itself.
 
 struct TabIcon: View {
     let tab: RecordTab
 
     var body: some View {
+        let line = StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
         switch tab {
-
-        case .today:        // a record: circle outline + centre dot
-            ZStack {
-                Circle().strokeBorder(lineWidth: 1.6)
-                Circle().frame(width: 4.5, height: 4.5)
-            }
-
-        case .diary:        // three stacked rules, last at 58%
-            VStack(alignment: .leading, spacing: 4.6) {
-                Capsule().frame(height: 1.6)
-                Capsule().frame(height: 1.6)
-                Capsule().frame(width: 11, height: 1.6)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-        case .friends:      // two overlapping circle outlines
-            ZStack {
-                Circle().strokeBorder(lineWidth: 1.6)
-                    .frame(width: 13, height: 13)
-                    .offset(x: -3.2)
-                Circle().strokeBorder(lineWidth: 1.6)
-                    .frame(width: 13, height: 13)
-                    .offset(x: 3.2)
-            }
+        case .diary:   CalendarIcon().stroke(style: line)
+        case .friends: FriendsIcon().stroke(style: line)
+        case .today:   EmptyView()
         }
+    }
+}
+
+private struct CalendarIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 3.5, y: 4.5, width: 17, height: 16),
+                         cornerSize: CGSize(width: 4, height: 4))
+        p.move(to: CGPoint(x: 3.5, y: 10));  p.addLine(to: CGPoint(x: 20.5, y: 10))
+        p.move(to: CGPoint(x: 8.5, y: 2.5)); p.addLine(to: CGPoint(x: 8.5, y: 6.5))
+        p.move(to: CGPoint(x: 15.5, y: 2.5)); p.addLine(to: CGPoint(x: 15.5, y: 6.5))
+        return p
+    }
+}
+
+private struct FriendsIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        // the one in front
+        p.addEllipse(in: CGRect(x: 5.3, y: 4.8, width: 7.4, height: 7.4))
+        p.move(to: CGPoint(x: 2.5, y: 20))
+        p.addCurve(to: CGPoint(x: 9, y: 14),
+                   control1: CGPoint(x: 2.9, y: 16), control2: CGPoint(x: 5.5, y: 14))
+        p.addCurve(to: CGPoint(x: 15.5, y: 20),
+                   control1: CGPoint(x: 12.5, y: 14), control2: CGPoint(x: 15.1, y: 16))
+        // the one behind
+        p.move(to: CGPoint(x: 16, y: 5.2))
+        p.addArc(center: CGPoint(x: 14.83, y: 8.5), radius: 3.5,
+                 startAngle: .degrees(-70.5), endAngle: .degrees(70.5), clockwise: false)
+        p.move(to: CGPoint(x: 18.3, y: 14.7))
+        p.addCurve(to: CGPoint(x: 21.5, y: 20),
+                   control1: CGPoint(x: 20.2, y: 15.6), control2: CGPoint(x: 21.3, y: 17.4))
+        return p
     }
 }

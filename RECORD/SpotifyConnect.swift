@@ -75,6 +75,7 @@ private func authorizeURL(challenge: String, state: String) -> URL {
 }
 
 enum SpotifyConnectError: Error {
+    case cancelled       // closed the sign-in, or said no on Spotify's page
     case notConfigured
     case missingCode
     case stateMismatch
@@ -96,15 +97,23 @@ func connectSpotify(using session: WebAuthenticationSession) async throws -> Spo
     let pkce = makePKCEPair()
     let state = UUID().uuidString
 
-    let callbackURL = try await session.authenticate(
-        using: authorizeURL(challenge: pkce.challenge, state: state),
-        callbackURLScheme: "record"
-    )
+    let callbackURL: URL
+    do {
+        callbackURL = try await session.authenticate(
+            using: authorizeURL(challenge: pkce.challenge, state: state),
+            callbackURLScheme: "record"
+        )
+    } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+        throw SpotifyConnectError.cancelled
+    }
 
     let items = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?.queryItems
     guard let returnedState = items?.first(where: { $0.name == "state" })?.value,
           returnedState == state else {
         throw SpotifyConnectError.stateMismatch
+    }
+    if items?.first(where: { $0.name == "error" })?.value == "access_denied" {
+        throw SpotifyConnectError.cancelled
     }
     guard let code = items?.first(where: { $0.name == "code" })?.value else {
         throw SpotifyConnectError.missingCode

@@ -21,6 +21,8 @@ struct FriendsView: View {
     @State private var searching = false
     @State private var openRow: String?
     @State private var pendingRemoval: Friend?
+    @State private var inviteLink: URL?     // nil until the server gives us a code
+    @EnvironmentObject private var session: Session
 
     // Rows we've just acted on, so the button flips before the server
     // round-trip finishes. Cleared whenever we reload.
@@ -35,7 +37,7 @@ struct FriendsView: View {
                     VStack(alignment: .leading, spacing: 0) {
 
                         Text("Friends")
-                            .font(.display(30, .bold))
+                            .font(.display(34))
                             .foregroundStyle(Color.recordDisplay)
                             .padding(.bottom, 16)
 
@@ -44,17 +46,17 @@ struct FriendsView: View {
                         if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                             searchResults
                         } else {
+                            inviteRow
+
                             if !requests.isEmpty {
-                                sectionHeader("REQUESTS · \(requests.count)",
-                                              color: .recordText)
+                                sectionHeader("Requests")
                                 ForEach(requests) { request in
                                     requestRow(request)
                                     if request.id != requests.last?.id { divider }
                                 }
                             }
 
-                            sectionHeader("YOUR CIRCLE · \(friends.count)",
-                                          color: .recordTertiary)
+                            sectionHeader("Your circle")
 
                             if friends.isEmpty {
                                 emptyCircle
@@ -77,6 +79,7 @@ struct FriendsView: View {
         }
         .task { await load() }
         .task(id: query) { await runSearch() }
+        .onChange(of: session.friendsVersion) { Task { await load() } }
         .confirmationDialog(
             "Remove \(pendingRemoval?.username ?? "friend")?",
             isPresented: Binding(
@@ -97,19 +100,52 @@ struct FriendsView: View {
         }
     }
 
+    // MARK: - Invite
+    //
+    // Opening the link connects both people straight away (see Invites.swift).
+    // ShareLink is Apple's own share sheet: Messages, WhatsApp, Copy, and so on.
+
+    @ViewBuilder
+    private var inviteRow: some View {
+        if let inviteLink {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Invite a friend")
+                        .font(.sans(17))
+                        .foregroundStyle(Color.recordText)
+                    Text("Connects you both instantly")
+                        .font(.sans(14))
+                        .foregroundStyle(Color.recordSecondary)
+                }
+
+                Spacer()
+
+                ShareLink(item: inviteLink,
+                          message: Text("Share one song a day with me on RECORD.")) {
+                    pill("Share link", filled: true)
+                        .frame(minHeight: 44)          // comfortable tap target
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share your invite link")
+            }
+            .padding(.top, 18)
+        }
+    }
+
     // MARK: - Search
 
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.recordFaint)
+                .font(.system(size: 16))
+                .foregroundStyle(Color.recordSecondary)
 
             TextField("", text: $query, prompt:
                 Text("Find someone by username")
-                    .foregroundStyle(Color.recordFaint)
+                    .foregroundStyle(Color.recordSecondary)
             )
-            .font(.sans(13))
+            .font(.sans(17))
             .foregroundStyle(Color.recordText)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -120,27 +156,21 @@ struct FriendsView: View {
                     query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
+                        .font(.system(size: 16))
                         .foregroundStyle(Color.recordTertiary)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.recordAvatarFill)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.recordCardBorder, lineWidth: 1)
-        )
+        .padding(16)
+        .background(Color.recordField, in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder
     private var searchResults: some View {
         if searching && results.isEmpty {
             Text("Searching…")
-                .font(.sans(13))
+                .font(.sans(15))
                 .foregroundStyle(Color.recordTertiary)
                 .padding(.top, 24)
         } else if results.isEmpty {
@@ -148,13 +178,13 @@ struct FriendsView: View {
                 Text("No one by that name.")
                     .font(.display(19, .bold))
                     .foregroundStyle(Color.recordText)
-                Text("Usernames are exact from the start — try fewer letters.")
-                    .font(.sans(13))
+                Text("Check the first letters, or try fewer.")
+                    .font(.sans(15))
                     .foregroundStyle(Color.recordSecondary)
             }
             .padding(.top, 28)
         } else {
-            sectionHeader("RESULTS", color: .recordTertiary)
+            sectionHeader("Results")
             ForEach(results) { result in
                 resultRow(result)
                 if result.id != results.last?.id { divider }
@@ -181,11 +211,11 @@ struct FriendsView: View {
     // MARK: - Rows
 
     private func resultRow(_ result: UserSearchResult) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             FriendAvatar(username: result.username, url: result.avatar_url)
 
             Text(result.username)
-                .font(.sans(14))
+                .font(.sans(17))
                 .foregroundStyle(Color.recordText)
 
             Spacer()
@@ -204,7 +234,7 @@ struct FriendsView: View {
 
             case .sentByMe:
                 pill("Requested", filled: false)
-                    .foregroundStyle(Color.recordTertiary)
+                    .opacity(0.6)
 
             case .sentToMe:
                 Button {
@@ -227,16 +257,16 @@ struct FriendsView: View {
     }
 
     private func requestRow(_ request: FriendRequest) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             FriendAvatar(username: request.username, url: request.avatar_url)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(request.username)
-                    .font(.sans(14))
+                    .font(.sans(17))
                     .foregroundStyle(Color.recordText)
-                Text("\(request.record_count) record\(request.record_count == 1 ? "" : "s")")
-                    .font(.sans(11))
-                    .foregroundStyle(Color.recordTertiary)
+                Text("\(request.record_count) song\(request.record_count == 1 ? "" : "s")")
+                    .font(.sans(14))
+                    .foregroundStyle(Color.recordSecondary)
             }
 
             Spacer()
@@ -244,22 +274,21 @@ struct FriendsView: View {
             HStack(spacing: 6) {
                 Button {
                     Task {
-                        _ = await acceptFriendRequest(from: request.id)
-                        await load()
-                    }
-                } label: {
-                    pill("Accept", filled: true)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    Task {
                         _ = await removeFriendship(with: request.id)
                         await load()
                     }
                 } label: {
                     pill("Decline", filled: false)
-                        .foregroundStyle(Color.recordSecondary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task {
+                        _ = await acceptFriendRequest(from: request.id)
+                        await load()
+                    }
+                } label: {
+                    pill("Accept", filled: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -278,16 +307,16 @@ struct FriendsView: View {
                                          isMe: false))
             }
         ) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 FriendAvatar(username: friend.username, url: friend.avatar_url)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(friend.username)
-                        .font(.sans(14))
+                        .font(.sans(17))
                         .foregroundStyle(Color.recordText)
                     Text(friendSubtitle(friend))
-                        .font(.sans(11))
-                        .foregroundStyle(Color.recordTertiary)
+                        .font(.sans(14))
+                        .foregroundStyle(Color.recordSecondary)
                 }
 
                 Spacer()
@@ -306,59 +335,55 @@ struct FriendsView: View {
     }
 
     private func friendSubtitle(_ friend: Friend) -> String {
-        guard friend.posted_today else { return "no record yet" }
+        guard friend.posted_today else { return "Nothing yet today" }
         if friend.current_streak > 1 {
-            return "posted today · \(friend.current_streak) day streak"
+            return "Posted today, \(friend.current_streak) days"
         }
-        return "posted today"
+        return "Posted today"
     }
 
     // MARK: - Pieces
 
-    private func sectionHeader(_ text: String, color: Color) -> some View {
-        HStack(spacing: 10) {
-            Text(text)
-                .font(.sans(10, .medium))
-                .tracking(2)
-                .foregroundStyle(color)
-            Rectangle()
-                .fill(Color.recordRule)
-                .frame(height: 1)
-        }
-        .padding(.top, 26)
+    private func sectionHeader(_ text: String) -> some View {
+        Text(text)
+            .font(.sans(19, .medium))
+            .foregroundStyle(Color.recordText)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 28)
     }
 
     private var divider: some View {
         Rectangle()
             .fill(Color.recordSeparator)
             .frame(height: 1)
+            .padding(.leading, 60)      // starts under the name, not the photo
     }
 
+    /// White for the thing you probably want, grey for the other one.
     private func pill(_ text: String, filled: Bool) -> some View {
         Text(text)
-            .font(.sans(12, .medium))
-            .foregroundStyle(filled ? Color.recordInk : Color.recordSecondary)
-            .padding(.horizontal, filled ? 13 : 12)
-            .padding(.vertical, 6)
-            .background {
-                if filled {
-                    Capsule().fill(Color.recordAccent)
-                } else {
-                    Capsule().stroke(Color.recordCardBorder, lineWidth: 1)
-                }
-            }
+            .font(.sans(14, .medium))
+            .foregroundStyle(filled ? Color.recordBG : Color.recordText)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(filled ? Color.recordText : Color.recordQuiet, in: Capsule())
+            .fixedSize()
     }
 
     private var emptyCircle: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("No one yet.")
-                .font(.display(19, .bold))
+        VStack(spacing: 8) {
+            RecordEye()
+                .padding(.bottom, 14)
+            Text("No one here yet")
+                .font(.display(24))
                 .foregroundStyle(Color.recordText)
-            Text("Search a username above to send your first request.")
-                .font(.sans(13))
+            Text("RECORD is better with one good friend.\nSend them your link.")
+                .font(.sans(16))
                 .foregroundStyle(Color.recordSecondary)
+                .multilineTextAlignment(.center)
         }
-        .padding(.top, 20)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 32)
     }
 
     // MARK: - Loading
@@ -369,6 +394,11 @@ struct FriendsView: View {
         async let r = fetchFriendRequests()
         friends = await f
         requests = await r
+
+        // The code never changes once created, so one successful fetch is enough.
+        if inviteLink == nil, let code = await fetchMyInviteCode() {
+            inviteLink = inviteURL(for: code)
+        }
     }
 }
 
@@ -377,6 +407,7 @@ struct FriendsView: View {
 struct FriendAvatar: View {
     let username: String
     let url: String?
+    var size: CGFloat = 46
 
     var body: some View {
         Group {
@@ -384,12 +415,12 @@ struct FriendAvatar: View {
                 AsyncImage(url: parsed) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
-                    AvatarView(username: username, size: 34)
+                    AvatarView(username: username, size: size)
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: size, height: size)
                 .clipShape(Circle())
             } else {
-                AvatarView(username: username, size: 34)
+                AvatarView(username: username, size: size)
             }
         }
     }
@@ -438,7 +469,9 @@ struct SwipeToRemove<Content: View>: View {
             content
                 .background(Color.recordBG)
                 .offset(x: offset)
-                .contentShape(Rectangle())
+                // .offset only moves the picture, not the tappable area. Move
+                // that too, or the row keeps covering the Remove button.
+                .contentShape(Rectangle().offset(x: offset))
                 .onTapGesture {
                     // A drag that releases over this view still fires the tap
                     // gesture underneath it — without this guard, ending a

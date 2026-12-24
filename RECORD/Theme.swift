@@ -34,8 +34,13 @@ extension Color {
     static let recordSeparator   = Color(hex: 0x1c1c1c)  // between list rows
     static let recordRule        = Color(hex: 0x1d1d1d)  // section header rules
 
+    static let recordField       = Color(hex: 0x1c1c1e)  // text fields
+    static let recordQuiet       = Color(hex: 0x232325)  // quiet buttons
+    static let recordVinyl       = Color(hex: 0x111113)  // the record
+    static let recordGroove      = Color(hex: 0x1b1b1d)  // lines on the record
+
     // Avatars / inert chips — never accent (spec §2)
-    static let recordAvatarFill   = Color(hex: 0x141414)
+    static let recordAvatarFill   = Color(hex: 0x2a2a2d)
     static let recordAvatarBorder = Color(hex: 0x262626)
 
     // Text

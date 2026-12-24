@@ -44,6 +44,10 @@ enum AppLog {
     @MainActor
     static func loud(_ context: String, _ error: Error, say message: String) {
         quiet(context, error)
+        // Leaving a page (or signing out) cancels what it was loading.
+        // Nothing went wrong, so there is nothing to tell the person.
+        guard !(error is CancellationError),
+              (error as? URLError)?.code != .cancelled else { return }
         ErrorCenter.shared.show(message)
     }
 

@@ -15,3 +15,8 @@ supabase/.temp/
 
 # Agent tooling that happens to live in the working directory.
 .agents/
+
+# Personal editor and tooling setup. Stays on this machine.
+.mcp.json
+_old_design/
+_design/

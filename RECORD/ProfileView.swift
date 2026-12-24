@@ -40,7 +40,10 @@ struct ProfileView: View {
     @State private var spotifyConnected = false
     @State private var monthPlaylists: [String: String] = [:]   // "YYYY-MM": playlist URL
     @State private var syncingMonths: Set<String> = []
+    @State private var showsCalendar = true
+    @State private var selectedPostID: Int?      // the open day in the calendar
     @EnvironmentObject private var audio: AudioPlayer
+    @EnvironmentObject private var session: Session
 
     @Environment(\.dismiss) private var dismiss
 
@@ -49,126 +52,80 @@ struct ProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
 
-                    // ===== PROFILE HEADER =====
-                    HStack(alignment: .top) {
-                        // avatar + identity
-                        HStack(alignment: .top, spacing: 14) {
-                            // avatar ( tappable if mine - opens photo sheet)
-                            Group {
-                                if isMe {
-                                    Button { showAvatarOptions = true } label: { avatarImage }
-                                        .buttonStyle(.plain)
-                                } else {
+                    // WHOSE DIARY
+                    HStack(alignment: .center, spacing: 14) {
+                        Group {
+                            if isMe {
+                                Button { showAvatarOptions = true } label: {
                                     avatarImage
+                                        .opacity(uploading ? 0.4 : 1)
+                                        .overlay { if uploading { ProgressView() } }
                                 }
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(username)
-                                    .font(.display(30, .bold))
-                                    .foregroundStyle(Color.recordText)
-                                
-                                // meta line — bright numerals, dim rest
-                                Text(metaLineAttributed)
-                                .font(.sans(12, .medium))
-                                .tracking(0.5)
-                                .opacity(loading ? 0 : 1)
-                                
-                                // service links
-                                HStack(spacing: 10) {
-                                    if let spotify = spotifyProfile, let url = URL(string: spotify) {
-                                        Link(destination: url) {
-                                            HStack(spacing: 5) {
-                                                Image("spotify-logo-white")
-                                                    .resizable()
-                                                    .scaledToFit()
-                                                    .frame(width: 13, height: 13)
-                                                Text("SPOTIFY")
-                                                    .font(.sans(11, .medium))
-                                                    .tracking(0.5)
-                                                    .foregroundStyle(Color(red: 0.54, green: 0.54, blue: 0.525))
-                                            }
-                                            .padding(.vertical, 6)
-                                            .padding(.horizontal, 12)
-                                            .overlay(
-                                                Capsule().stroke(Color(red: 0.16, green: 0.16, blue: 0.16), lineWidth: 1)
-                                            )
-                                        }
-                                    }
-                                    if let apple = appleMusicProfile, let url = URL(string: apple) {
-                                        Link(destination: url) {
-                                            HStack(spacing: 5) {
-                                                Image("apple-music-logo-white")
-                                                    .resizable()
-                                                    .scaledToFit()
-                                                    .frame(width: 13, height: 13)
-                                                Text("APPLE MUSIC")
-                                                    .font(.sans(11, .medium))
-                                                    .tracking(0.5)
-                                                    .foregroundStyle(Color(red: 0.54, green: 0.54, blue: 0.525))
-                                            }
-                                            .padding(.vertical, 6)
-                                            .padding(.horizontal, 12)
-                                            .overlay(
-                                                Capsule().stroke(Color(red: 0.16, green: 0.16, blue: 0.16), lineWidth: 1)
-                                                )
-                                        }
-                                    }
-                                }
-                                .padding(.top, 2)
+                                    .buttonStyle(.plain)
+                                    .disabled(uploading)
+                                    .accessibilityLabel("Change your photo")
+                            } else {
+                                avatarImage
                             }
                         }
-                        Spacer()
-                        
-                        // ⋯ overflow menu (mine only)
+
+                        Text(username)
+                            .font(.display(34))
+                            .tracking(-1)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+
+                        Spacer(minLength: 0)
+
                         if isMe {
                             Menu {
                                 NavigationLink(value: "settings") {
                                     Label("Settings", systemImage: "gearshape")
                                 }
+                                Button {
+                                    showsCalendar.toggle()
+                                } label: {
+                                    Label(showsCalendar ? "Show as list" : "Show as calendar",
+                                          systemImage: showsCalendar ? "list.bullet" : "calendar")
+                                }
                                 Button(role: .destructive) {
                                     Task { await logOut() }
                                 } label: {
-                                    Label("Log Out", systemImage: "arrow.right.square")
+                                    Label("Log out", systemImage: "arrow.right.square")
                                 }
                             } label: {
                                 Image(systemName: "ellipsis")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(Color.recordSecondary)
-                                    .frame(width: 32, height: 32)
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .accessibilityLabel("More")
                         }
                     }
-                    .padding(.top, 8)
+                    .foregroundStyle(Color.recordText)
 
-                    Rectangle()
-                        .fill(Color.recordSeparator)
-                        .frame(height: 1)
-                        .padding(.top, 20)
-                    
-                    // THE DIARY header
-                    Text("THE DIARY")
-                        .font(.display(20, .bold))
-                        .foregroundStyle(Color.recordText)
-                        .padding(.top, 22)
-                        .padding(.bottom, 4)
-
-                    Rectangle()
-                        .fill(Color.recordSeparator)
-                        .frame(height: 1)
-                        .padding(.bottom, 4)
+                    HStack(alignment: .center) {
+                        Text(summary)
+                            .font(.sans(14))
+                            .foregroundStyle(Color.recordSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .opacity(loading ? 0 : 1)
+                        Spacer(minLength: 8)
+                        ServiceLinks(spotify: spotifyProfile, apple: appleMusicProfile)
+                    }
+                    .padding(.top, 10)
 
                     // DIARY LIST
                     if loading {
-                        // simple loading — quiet
-                        Text("")
+                        Color.clear.frame(height: 200)
                     } else if posts.isEmpty {
                         emptyState
                     } else {
                         diaryList
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
             }
             .refreshable { await load() }
         }
@@ -198,21 +155,17 @@ struct ProfileView: View {
 
     // EMPTY STATE
     var emptyState: some View {
-        VStack(spacing: 10) {
-            Text("00")
-                .font(.display(72, .extraBold))
-                .foregroundStyle(Color.recordSeparator)
+        VStack(spacing: 8) {
+            RecordEye(mood: .asleep)
+            Text(isMe ? "Nothing here yet" : "\(username) hasn’t posted yet")
+                .font(.display(24))
+                .foregroundStyle(Color.recordText)
+                .multilineTextAlignment(.center)
             if isMe {
-                Text("No records yet.")
-                    .font(.display(21, .bold))
-                    .foregroundStyle(Color.recordText)
-                Text("Your diary starts the day you post.")
-                    .font(.sans(13))
+                Text("Your diary wakes up with your first song.")
+                    .font(.sans(16))
                     .foregroundStyle(Color.recordSecondary)
-            } else {
-                Text("\(username) hasn't posted yet.")
-                    .font(.display(21, .bold))
-                    .foregroundStyle(Color.recordText)
+                    .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity)
@@ -226,12 +179,12 @@ struct ProfileView: View {
                 AsyncImage(url: url) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
-                    AvatarView(username: username, size: 64)
+                    AvatarView(username: username, size: 56)
                 }
-                .frame(width: 64, height: 64)
+                .frame(width: 56, height: 56)
                 .clipShape(Circle())
             } else {
-                AvatarView(username: username, size: 64)
+                AvatarView(username: username, size: 56)
             }
         }
     }
@@ -260,13 +213,7 @@ struct ProfileView: View {
                     pickPhotoAfterDismiss = true
                     showAvatarOptions = false
                 } label: {
-                    Text("Change Photo")
-                        .font(.sans(15, .bold))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.recordAccent)
-                        .clipShape(Capsule())
+                    InkButtonLabel(title: "Change photo")
                 }
                 .buttonStyle(.plain)
 
@@ -275,14 +222,11 @@ struct ProfileView: View {
                         showAvatarOptions = false
                         Task { await removeAvatar() }
                     } label: {
-                        Text("Delete Photo")
+                        Text("Delete photo")
                             .font(.sans(15, .medium))
                             .foregroundStyle(Color.recordDestructive)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .overlay(
-                                Capsule().stroke(Color.recordDestructive.opacity(0.4), lineWidth: 1)
-                            )
                     }
                     .buttonStyle(.plain)
                 }
@@ -293,79 +237,98 @@ struct ProfileView: View {
         }
     }
 
-    // DIARY LIST (grouped by month)
+    // DIARY, newest month first
     var diaryList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(groupedByMonth, id: \.month) { group in
-                // month header
-                HStack(spacing: 12) {
-                    Text(group.month.uppercased())
-                        .font(.sans(11, .medium))
-                        .tracking(1.5)
-                        .foregroundStyle(Color.recordTertiary)
-                    Rectangle()
-                        .fill(Color.recordSeparator)
-                        .frame(height: 1)
-                    if isMe, spotifyConnected,
-                       let key = group.posts.first.flatMap({ monthKey(fromCreatedAt: $0.created_at) }) {
-                        monthPlaylistButton(monthKey: key)
+            ForEach(months, id: \.key) { group in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(group.month.name)
+                        .font(.display(24))
+                        .foregroundStyle(Color.recordText)
+                    Spacer(minLength: 8)
+                    if isMe, spotifyConnected {
+                        monthPlaylistButton(monthKey: group.key)
                     }
                 }
-                .padding(.top, 20)
-                .padding(.bottom, 12)
+                .padding(.top, 24)
+                .padding(.bottom, 10)
 
-                ForEach(group.posts) { post in
-                    diaryRow(post)
+                if showsCalendar {
+                    DiaryMonthGrid(month: group.month,
+                                   postsByDay: group.postsByDay,
+                                   selectedID: selectedPostID) { post in
+                        // tap the open day again to close it
+                        selectedPostID = selectedPostID == post.id ? nil : post.id
+                    }
+                    if let open = group.posts.first(where: { $0.id == selectedPostID }) {
+                        openDay(open)
+                    }
+                } else {
+                    ForEach(group.posts) { post in
+                        diaryRow(post)
+                    }
                 }
             }
         }
+        .sensoryFeedback(.selection, trigger: selectedPostID)
+    }
+
+    // The day you tapped, printed under its month
+    private func openDay(_ post: FeedPost) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Cover(url: coverURL(post.album_art_url, pixels: 600),
+                  label: "Cover of \(post.track_name)")
+                .frame(width: 118)
+                .overlay(alignment: .bottomTrailing) {
+                    PlayButton(preview: post.preview_url, track: post.track_name)
+                        .padding(8)
+                }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(post.track_name)
+                    .font(.display(22))
+                    .lineLimit(3)
+                Text(post.artist_name)
+                    .font(.sans(14))
+                    .lineLimit(2)
+                if let note = post.note, !note.isEmpty {
+                    Text(note)
+                        .font(.displayItalic(17))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                }
+                ServiceLinks(spotify: post.spotify_url, apple: post.apple_music_url)
+                    .padding(.leading, -10)
+            }
+            .foregroundStyle(Color.recordText)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 16)
     }
 
     // one diary row
     func diaryRow(_ post: FeedPost) -> some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                // day number
+            HStack(alignment: .top, spacing: 14) {
                 Text(dayNumber(post.created_at))
-                    .font(.display(22, .bold))
+                    .font(.display(24, .extraBold))
                     .foregroundStyle(Color.recordText)
-                    .frame(width: 32, alignment: .leading)
-                
-                // cover art - tappable to play
-                ZStack {
-                    AsyncImage(url: URL(string: post.album_art_url)) { image in
-                    image.resizable()
-                } placeholder: {
-                    Color.recordSeparator
-                }
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                    
-                    if let preview = post.preview_url {
-                        let isPlaying = audio.currentlyPlayingURL == preview
-                        Image ( systemName: isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 14))
-                            .foregroundColor(.white)
-                            .opacity(isPlaying ? 1.0 : 0.4)
-                            .shadow(radius: 3)
+                    .frame(width: 34, alignment: .leading)
+
+                Cover(url: coverURL(post.album_art_url, pixels: 300),
+                      label: "Cover of \(post.track_name)")
+                    .frame(width: 72)
+                    .overlay {
+                        PlayButton(preview: post.preview_url, track: post.track_name)
                     }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if let preview = post.preview_url {
-                        audio.toggle(urlString: preview)
-                    }
-                }
-                
-                // track + artist + note
+
                 RecordDetails(track: post.track_name,
                               artist: post.artist_name,
-                              note: post.note,
-                              trackSize: 17)
-                Spacer()
+                              note: post.note)
+                Spacer(minLength: 0)
             }
             .padding(.vertical, 12)
-            
+
             Rectangle()
                 .fill(Color.recordSeparator)
                 .frame(height: 1)
@@ -379,23 +342,24 @@ struct ProfileView: View {
         return HStack(spacing: 6) {
             if let urlString = monthPlaylists[monthKey], let url = URL(string: urlString) {
                 Link(destination: url) {
-                    playlistCapsuleLabel(syncing ? "SYNCING…" : "PLAYLIST")
+                    playlistCapsuleLabel(syncing ? "Updating" : "Open playlist")
                 }
                 Button {
                     Task { await syncMonth(monthKey) }
                 } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.recordTertiary)
-                        .frame(width: 20, height: 20)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color.recordText)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .disabled(syncing)
+                .accessibilityLabel("Update playlist")
             } else {
                 Button {
                     Task { await syncMonth(monthKey) }
                 } label: {
-                    playlistCapsuleLabel(syncing ? "SYNCING…" : "CREATE PLAYLIST")
+                    playlistCapsuleLabel(syncing ? "Creating" : "Create playlist")
                 }
                 .buttonStyle(.plain)
                 .disabled(syncing)
@@ -406,19 +370,16 @@ struct ProfileView: View {
     private func playlistCapsuleLabel(_ text: String) -> some View {
         HStack(spacing: 5) {
             Image("spotify-logo-white")
+                .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 11, height: 11)
+                .frame(width: 16, height: 16)
             Text(text)
-                .font(.sans(10, .medium))
-                .tracking(0.5)
+                .font(.sans(14, .medium))
         }
-        .foregroundStyle(Color(red: 0.54, green: 0.54, blue: 0.525))
-        .padding(.vertical, 4)
-        .padding(.horizontal, 9)
-        .overlay(
-            Capsule().stroke(Color(red: 0.16, green: 0.16, blue: 0.16), lineWidth: 1)
-        )
+        .foregroundStyle(Color.recordText)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     private func syncMonth(_ key: String) async {
@@ -434,6 +395,7 @@ struct ProfileView: View {
     func load() async {
         posts = await fetchUserPosts(userID: userID)
         totalRecords = posts.count
+        if selectedPostID == nil { selectedPostID = posts.first?.id }   // open on the newest
 
         // streak + best from the profile row
         do {
@@ -457,7 +419,7 @@ struct ProfileView: View {
             
             avatarURL = row.avatar_url
             
-            // joined date -> 'JUL 2026"
+            // joined date -> "Jul 2026"
             if let created = row.created_at {
                 let inFmt = ISO8601DateFormatter()
                 inFmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -465,7 +427,7 @@ struct ProfileView: View {
                 if let date {
                     let outFmt = DateFormatter()
                     outFmt.dateFormat = "MMM yyyy"
-                    joinedDate = outFmt.string(from: date).uppercased()
+                    joinedDate = outFmt.string(from: date)
                 }
             }
             appleMusicProfile = row.apple_music_profile
@@ -485,7 +447,10 @@ struct ProfileView: View {
     func uploadAvatar(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         uploading = true
-        defer { uploading = false }
+        defer {
+            uploading = false
+            selectedItem = nil    // so picking the same photo again works
+        }
         
         do {
             guard let picked = try await item.loadTransferable(type: Data.self) else {
@@ -523,6 +488,7 @@ struct ProfileView: View {
                 .execute()
 
             avatarURL = urlString
+            session.avatarURL = urlString
 
         } catch {
             AppLog.loud("avatar upload", error, say: "Couldn't save your photo.")
@@ -573,6 +539,7 @@ struct ProfileView: View {
                 .remove(paths: ["\(userID).jpg"])
 
             avatarURL = nil   // back to letter-circle
+            session.avatarURL = nil
         } catch {
             AppLog.loud("avatar remove", error, say: "Couldn't remove your photo.")
         }
@@ -602,91 +569,47 @@ struct ProfileView: View {
         return f.string(from: d)
     }
 
-    // group posts by "Month Year"
-    var groupedByMonth: [(month: String, posts: [FeedPost])] {
-        let f = DateFormatter()
-        f.dateFormat = "MMMM yyyy"
-        f.timeZone = TimeZone(identifier: "UTC")!
+    struct MonthGroup {
+        let key: String                 // "2026-12"
+        let month: CalendarMonth
+        let posts: [FeedPost]           // newest first
+        let postsByDay: [Int: FeedPost]
+    }
 
+    // group posts by month, keeping their newest-first order
+    var months: [MonthGroup] {
         var order: [String] = []
         var map: [String: [FeedPost]] = [:]
-        for post in posts {   // already newest-first
-            let key = parseDate(post.created_at).map { f.string(from: $0) } ?? "—"
-            if map[key] == nil { order.append(key); map[key] = [] }
-            map[key]?.append(post)
+        for post in posts {
+            guard let key = monthKey(fromCreatedAt: post.created_at) else { continue }
+            if map[key] == nil { order.append(key) }
+            map[key, default: []].append(post)
         }
-        return order.map { (month: $0, posts: map[$0]!) }
-    }
-
-    // streak colors (my profile uses state color)
-    var streakNumberColor: Color {
-        switch streak.state {
-        case .active: return Color(red: 0.918, green: 1.0, blue: 0.945)
-        case .dayOne: return Color(red: 0.949, green: 0.945, blue: 0.933)
-        case .atRisk: return Color(red: 1.0, green: 0.706, blue: 0.329)
-        case .broken: return Color(red: 0.49, green: 0.486, blue: 0.471)
+        return order.compactMap { key in
+            guard let month = CalendarMonth(key: key), let posts = map[key] else { return nil }
+            var byDay: [Int: FeedPost] = [:]
+            for post in posts {
+                if let day = Int(dayNumber(post.created_at)) { byDay[day] = post }
+            }
+            return MonthGroup(key: key, month: month, posts: posts, postsByDay: byDay)
         }
     }
-    
-    var metaGray: Color {
-        Color(red: 0.416, green: 0.416, blue: 0.4)   // #6a6a66
+
+    // "86 songs since Jul 2026. 14 days in a row, best 31."
+    var summary: String {
+        var text = totalRecords == 1 ? "1 song" : "\(totalRecords) songs"
+        if !joinedDate.isEmpty { text += " since \(joinedDate)" }
+        text += "."
+
+        let now = streak.effectiveCount
+        if now > 0 {
+            text += now == 1 ? " 1 day in a row" : " \(now) days in a row"
+            text += bestStreak > now ? ", best \(bestStreak)." : "."
+        } else if bestStreak > 1 {
+            text += " Best run \(bestStreak) days."
+        }
+        return text
     }
-    
-    var metaLineAttributed: AttributedString {
-        var result = AttributedString()
-        
-        // Total records number
-        var recordsNum = AttributedString("\(totalRecords)")
-        recordsNum.foregroundColor = Color.recordText
-        result.append(recordsNum)
-        
-        // Records label - using metaGray (#6a6a66)
-        var recordsLabel = AttributedString(" RECORD\(totalRecords == 1 ? "" : "S")")
-        recordsLabel.foregroundColor = metaGray
-        result.append(recordsLabel)
-        
-        // Streak (if active)
-        if streak.effectiveCount > 0 {
-            var separator1 = AttributedString("  ·  ")
-            separator1.foregroundColor = metaGray
-            result.append(separator1)
-            
-            var streakNum = AttributedString("\(streak.effectiveCount)")
-            streakNum.foregroundColor = Color.recordText
-            result.append(streakNum)
-            
-            // Day streak label - using metaGray (#6a6a66)
-            var streakLabel = AttributedString(" DAY STREAK")
-            streakLabel.foregroundColor = metaGray
-            result.append(streakLabel)
-        }
-
-        // Best streak — only when it's a different (higher) number than the
-        // current one, so an active record doesn't repeat itself twice.
-        if bestStreak > streak.effectiveCount {
-            var separator3 = AttributedString("  ·  ")
-            separator3.foregroundColor = metaGray
-            result.append(separator3)
-
-            var bestNum = AttributedString("\(bestStreak)")
-            bestNum.foregroundColor = Color.recordText
-            result.append(bestNum)
-
-            var bestLabel = AttributedString(" BEST")
-            bestLabel.foregroundColor = metaGray
-            result.append(bestLabel)
-        }
-
-        // Joined date
-        if !joinedDate.isEmpty {
-            var separator2 = AttributedString("  ·  SINCE \(joinedDate)")
-            separator2.foregroundColor = metaGray
-            result.append(separator2)
-        }
-        
-        return result
-    }
-    
 }
 
 nonisolated struct ProfileFullRow: Decodable {

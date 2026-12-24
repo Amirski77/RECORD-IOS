@@ -9,9 +9,8 @@ import Foundation
 import AVFoundation
 import Combine
 
-// A self-contained audio player. Each screen that needs preview
-// playback owns its own instance (feed and confirm screen never
-// appear together, so they don't need to share one).
+// The app's one audio player. RootView creates it and every screen shares it,
+// so two previews can never play over each other.
 // ObservableObject = it can broadcast changes to any view watching it.
 @MainActor
 class AudioPlayer: ObservableObject {
@@ -22,13 +21,25 @@ class AudioPlayer: ObservableObject {
     // @Published = "when this changes, tell every view watching."
     @Published var currentlyPlayingURL: String?
     
-    // set up the audio session when the player is created.
-    init() {
+    // Claiming the audio session silences whatever else is playing (Spotify,
+    // Apple Music, a podcast). So claim it only when a preview actually starts,
+    // never at launch, and hand it back in stop() so their music can resume.
+    private func claimAudioSession() {
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback)
-            try AVAudioSession.sharedInstance().setActive(true)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback)
+            try session.setActive(true)
         } catch {
-            AppLog.quiet("audio session setup", error)
+            AppLog.quiet("audio session start", error)
+        }
+    }
+
+    private func releaseAudioSession() {
+        do {
+            try AVAudioSession.sharedInstance()
+                .setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {
+            AppLog.quiet("audio session release", error)
         }
     }
 
@@ -43,7 +54,10 @@ class AudioPlayer: ObservableObject {
         }
 
         // Otherwise: stop whatever was playing, start this one.
-        stop()   // clean up any existing player + observer first
+        // (teardown, not stop: switching previews keeps the audio session, so
+        // the person's own music doesn't blip back in between.)
+        teardown()
+        claimAudioSession()
         player = AVPlayer(url: url)
         // when the preview reaches its end, reset the button
         endObserver = NotificationCenter.default.addObserver(
@@ -58,7 +72,15 @@ class AudioPlayer: ObservableObject {
         currentlyPlayingURL = urlString
     }
 
+    /// Stops playback and gives the audio back to other apps.
+    /// Safe to call when nothing is playing.
     func stop() {
+        guard player != nil else { return }
+        teardown()
+        releaseAudioSession()
+    }
+
+    private func teardown() {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
