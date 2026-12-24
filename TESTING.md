@@ -65,7 +65,11 @@ Nothing here has been run on a real iPhone yet.
       Tapping a real link is not tested
 
 ## Settings
-- [ ] Connect Spotify, disconnect it: **NOT TESTED**. It needs a real Spotify login. Cancelling the sign-in shows no error
+- [ ] Connect Spotify, disconnect it: **PARTLY**. Connecting is **PASS (real server)**, and cancelling shows no error.
+      Disconnecting is not tested
+- [ ] Monthly playlist: **PARTLY**. Creating it from the Diary, and updating it without making a second one: **PASS (real server)**.
+      It shows in the owner's Spotify app on a real iPhone, with the right name and song, and it is private.
+      Still to check: that a new post adds itself
 - [x] Save an Apple Music link: **PASS (practice server)**
 - [ ] Invite a friend opens the share sheet: **PARTLY**. It opens from Friends. The row in Settings was not tapped
 
