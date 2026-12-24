@@ -70,7 +70,8 @@ struct FriendsView: View {
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
-                    .padding(.bottom, 32)
+                    // The tab bar floats over the page, so leave room to scroll clear of it.
+                    .padding(.bottom, RecordTabBar.height + 12)
                 }
                 .refreshable { await load() }
             }
@@ -486,7 +487,9 @@ struct SwipeToRemove<Content: View>: View {
                         onTap()
                     }
                 }
-                .gesture(
+                // Simultaneous, so a finger that starts on a row can still
+                // scroll the page. Only sideways drags move the row.
+                .simultaneousGesture(
                     DragGesture(minimumDistance: 12)
                         .onChanged { value in
                             guard abs(value.translation.width) > abs(value.translation.height)
@@ -495,6 +498,7 @@ struct SwipeToRemove<Content: View>: View {
                             drag = value.translation.width
                         }
                         .onEnded { value in
+                            guard didDrag else { return }
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                                 onOpenChange(value.translation.width < -width / 2)
                                 drag = 0

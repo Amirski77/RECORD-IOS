@@ -47,7 +47,8 @@ final class Session: ObservableObject {
             username = row.username
             avatarURL = row.avatar_url
         } catch {
-            AppLog.loud("session refresh", error, say: "Couldn't load your account. Pull to retry.")
+            // Only opening the app or logging in runs this, so pulling down can't retry it.
+            AppLog.loud("session refresh", error, say: "Couldn't load your account. Close the app and open it again.")
         }
     }
 

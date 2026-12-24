@@ -8,6 +8,7 @@ Use a test account, never your real one, for anything marked (test account).
 Last run: 24 December 2026, iPhone 17 Pro simulator, iOS 26.5.
 
 - **PASS**: checked in the real app.
+- **PASS (real server)**: checked in the real app, logged in with the test account.
 - **PASS (practice server)**: checked in a copy of the app that talks to a fake server on the Mac.
   The app does its part. The real server still has to be checked.
 - **PARTLY** and **NOT TESTED**: the line says what is missing.
@@ -22,7 +23,7 @@ Nothing here has been run on a real iPhone yet.
 - [x] With Reduce Motion on, it only fades: **PASS**
 
 ## Account
-- [x] Sign up (test account): **PASS (practice server)**
+- [x] Sign up (test account): **PASS (real server)**
 - [x] Wrong password shows a clear message: **PASS (practice server)**
 - [x] Sign out, then log in again: **PASS (practice server)**
 - [x] Delete account (test account): **PASS (practice server)**
@@ -31,23 +32,29 @@ Nothing here has been run on a real iPhone yet.
 - [x] The big record opens search: **PASS**
 - [x] Search with a normal word, a nonsense word, and no internet: **PASS** for both words.
       No internet is **PASS (practice server)**: the failure was faked, not real airplane mode
-- [x] Preview plays, and stops when you leave the page: **PASS (practice server)**. Nobody has listened to the sound yet
-- [x] Post with a note, and without one: **PASS (practice server)**
-- [x] Posting twice in one day is refused with a clear message: **PASS (practice server)**
-- [x] After posting, your cover shows in the tab bar: **PASS (practice server)**
+- [x] Preview plays, and stops when you leave the page: **PASS (practice server)**. On the real server it plays;
+      stopping was not checked again. Nobody has listened to the sound yet
+- [x] Post with a note, and without one: with a note **PASS (real server)**, without one **PASS (practice server)**
+- [x] Posting twice in one day is refused with a clear message: **PASS (real server)**.
+      After posting the app hides search, so this used a temporary build that keeps it open.
+      The server also refused when the app's own check was switched off
+- [x] After posting, your cover shows in the tab bar: **PASS (real server)**
 
 ## Today
 - [x] Swipe through friends' songs: **PASS (practice server)**
-- [x] Play: the cover becomes a record and spins. Pause: it turns upright, then square: **PASS (practice server)**
+- [x] Play: the cover becomes a record and spins. Pause: it turns upright, then square: **PASS (practice server)**.
+      Spinning also checked on the real server
 - [x] React, switch the reaction, remove it: **PASS (practice server)**
 - [ ] Spotify and Apple Music buttons open the right song: **PARTLY**. Apple Music opens the right song.
       Spotify opens, and the lookup gave the right track for the 2 songs tried. Not tried with the Spotify app installed
 - [x] Tapping a friend opens their diary: **PASS (practice server)**
 
 ## Diary
-- [x] Add a profile photo from the camera roll (a HEIC photo taken on an iPhone): **PASS (practice server)**, with a HEIC file on the simulator
-- [x] Close the app fully, open it: the photo is still there: **PASS (practice server)**
-- [x] Change the photo, pick the same photo twice, delete the photo: **PASS (practice server)**
+- [x] Add a profile photo from the camera roll (a HEIC photo taken on an iPhone): **PASS (real server)** with a photo from the simulator.
+      A HEIC file passed on the practice server
+- [x] Close the app fully, open it: the photo is still there: **PASS (real server)**
+- [x] Change the photo, pick the same photo twice, delete the photo: **PASS (real server)** for change, delete,
+      and adding the same photo again after deleting it. Picking it twice in a row: **PASS (practice server)**
 - [x] Tap a day, tap it again to close: **PASS (practice server)**
 - [x] Show as list, show as calendar: **PASS (practice server)**
 
@@ -58,12 +65,12 @@ Nothing here has been run on a real iPhone yet.
       Tapping a real link is not tested
 
 ## Settings
-- [ ] Connect Spotify, disconnect it: **NOT TESTED**. The server part is not deployed. Cancelling the sign-in shows no error
+- [ ] Connect Spotify, disconnect it: **NOT TESTED**. It needs a real Spotify login. Cancelling the sign-in shows no error
 - [x] Save an Apple Music link: **PASS (practice server)**
 - [ ] Invite a friend opens the share sheet: **PARTLY**. It opens from Friends. The row in Settings was not tapped
 
 ## Fixed on 24 December
-All eight were checked on screen in the practice copy.
+Checked on screen in the practice copy.
 - [x] Play button is a dark circle with a white triangle, clear on a light cover: **PASS**
 - [x] The tab bar hides while the keyboard is open, and comes back after: **PASS**
 - [x] The tab bar never covers the reactions, even under a very long note: **PASS**
@@ -72,6 +79,6 @@ All eight were checked on screen in the practice copy.
 - [x] Search with no internet says there is no connection: **PASS** (faked failure)
 - [x] Empty Diary shows the sleeping eye. It breathes, and stays still with Reduce Motion: **PASS**
 - [x] The opening is a clean pink line while the label is thin: **PASS**
-
-## Still open
-- [ ] Friends: with enough people, the last row sits behind the tab bar and can't be scrolled clear of it: **FAIL**
+- [x] Friends: the last person scrolls clear of the tab bar: **PASS**
+- [x] Friends: the page scrolls when your finger starts on a friend's row, and swipe to remove still works: **PASS**
+- [x] "Couldn't load your account" says to close and reopen the app, and that works. Pulling never did: **PASS**

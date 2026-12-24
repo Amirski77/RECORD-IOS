@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             name: `RECORD · ${monthLabel(month)}`,
             description: "Your daily records, one month at a time. Made with RECORD.",
-            public: true,
+            public: false,
           }),
         }
       );
