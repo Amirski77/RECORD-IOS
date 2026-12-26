@@ -5,7 +5,8 @@ Write PASS or FAIL next to each line. Fix fails one at a time.
 
 Use a test account, never your real one, for anything marked (test account).
 
-Last run: 26 December 2026 for "Sign in with Apple and usernames" and the automatic tests, 24 December for the rest.
+Last run: 26 December 2026 for "Login page", "Sign in with Apple and usernames" and the automatic tests,
+24 December for the rest.
 iPhone 17 Pro simulator, iOS 26.5.
 
 - **PASS**: checked in the real app.
@@ -18,17 +19,31 @@ The first run on a real iPhone was on 24 December. It found the four problems at
 The other lines have not been marked for the iPhone yet.
 
 ## Start
-- [x] Builds with no errors, and all tests pass: **PASS** (53 of 53 tests)
+- [x] Builds with no errors, and all tests pass: **PASS** (57 of 57 tests)
 - [x] First open of the day plays the opening, and the record lands exactly on the Today record (no jump): **PASS**
 - [x] Second open the same day skips it: **PASS**
 - [x] Tapping during the opening skips it: **PASS**
 - [x] With Reduce Motion on, it only fades: **PASS**
 
 ## Account
-- [x] Sign up (test account): **PASS (real server)**
 - [x] Wrong password shows a clear message: **PASS (practice server)**
 - [x] Sign out, then log in again: **PASS (practice server)**
 - [x] Delete account (test account): **PASS (practice server)**
+
+## Login page
+Checked on an iPhone 13 Pro and an iPhone SE simulator, with the practice server.
+- [x] The drawing rocks slowly. Both faces and the heart stay on screen, and no square shows around it: **PASS**
+- [x] Everything fits on the iPhone SE. With the largest text the buttons stay in place and the rest scrolls: **PASS**
+- [x] "Log in with email" opens the email page, and the arrow goes back: **PASS**
+- [x] A wrong password shows a message, with "Log in" still in view on the iPhone SE: **PASS**
+- [x] Logging in with email turns the drawing once while the page fades into the app, in under a second.
+      The opening does not play after it: **PASS**
+- [x] Someone without a username gets the same turn, into "Choose a username": **PASS**
+- [x] With Reduce Motion on, the drawing stands still and the page only fades: **PASS**
+- [x] VoiceOver names are right, and the login page can't be reached behind the email page: **PASS** for the names.
+      Not tried with VoiceOver switched on
+- [ ] The rocking and the turn are smooth on a real iPhone: **NOT TESTED**. In the simulator the rocking dropped no frames
+- [ ] The turn after Continue with Apple: **NOT TESTED**. It needs a real Apple Account
 
 ## Sign in with Apple and usernames
 To do on a real iPhone. The simulator has no Apple Account, so none of this has been tried yet.
@@ -38,7 +53,7 @@ To do on a real iPhone. The simulator has no Apple Account, so none of this has 
 - [ ] An Apple Account with the same email as an old RECORD account opens the old account: **NOT TESTED**
 
 Checked with an email login that has no profile, which takes the same path after Apple's sheet.
-- [x] The Apple button shows on both pages, and opens Apple's prompt: **PASS**. With no Apple Account on the phone, a clear message
+- [x] The Apple button opens Apple's prompt: **PASS**. With no Apple Account on the phone, a clear message
 - [x] "Choose a username" shows before anything else: **PASS (practice server)**
 - [x] A taken name in other capitals is refused with a clear message: **PASS (practice server)**
 - [x] Close the app on that page, open it: the page is back: **PASS (practice server)**
@@ -50,8 +65,8 @@ Checked with an email login that has no profile, which takes the same path after
 - [x] Someone already logged in gets straight into the app after the update: **PASS (real server)**
 - [x] The database refuses a profile for someone else, or without logging in: **PASS** in a copy of the database on the Mac.
       The live rules were read and are the same
-- [ ] The database refuses a made-up streak in a new profile: **PARTLY**. It works in the copy.
-      The migration `20261226120000_profile_insert_columns.sql` is not applied to the live database yet
+- [x] The database refuses a made-up streak in a new profile: **PASS** in the copy. The same change is on the live
+      database, where signed-in people can now insert only their id and username
 
 ## Post
 - [x] The big record opens search: **PASS**

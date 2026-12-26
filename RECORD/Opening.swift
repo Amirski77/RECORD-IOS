@@ -30,20 +30,28 @@ final class Opening: ObservableObject {
     /// Starts the animation if it hasn't played yet today (UTC, like posting).
     @discardableResult
     func playIfNewDay() -> Bool {
-        let today = ISO8601DateFormatter.string(from: Date(),
-                                                timeZone: TimeZone(identifier: "UTC")!,
-                                                formatOptions: [.withFullDate])
-        guard !isPlaying, UserDefaults.standard.string(forKey: Self.key) != today else {
+        guard !isPlaying, UserDefaults.standard.string(forKey: Self.key) != Self.today else {
             return false
         }
-        UserDefaults.standard.set(today, forKey: Self.key)
+        countAsPlayed()
         isReady = false
         isPlaying = true
         return true
     }
 
+    /// Logging in has its own animation, which takes the opening's place that day.
+    func countAsPlayed() {
+        UserDefaults.standard.set(Self.today, forKey: Self.key)
+    }
+
     func finish() {
         isPlaying = false
+    }
+
+    private static var today: String {
+        ISO8601DateFormatter.string(from: Date(),
+                                    timeZone: TimeZone(identifier: "UTC")!,
+                                    formatOptions: [.withFullDate])
     }
 }
 

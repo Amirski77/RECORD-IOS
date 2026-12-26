@@ -4,7 +4,7 @@
 //
 //  The pages you can see before the app itself: "Choose a username", and
 //  "Can't reach RECORD" when we don't know yet whether you have one.
-//  The login page (AuthView) uses the same layout.
+//  The email login page (AuthView) uses the same layout.
 //
 
 import SwiftUI
@@ -127,6 +127,7 @@ struct AccountPage<Content: View>: View {
                     // WORDMARK
                     Text("RECORD")
                         .font(.display(24))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .tracking(3)
                         .padding(.leading, 3)
                         .frame(maxWidth: .infinity)

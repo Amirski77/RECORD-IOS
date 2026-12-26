@@ -2,7 +2,7 @@
 //  Username.swift
 //  RECORD
 //
-//  The rules for a username, shared by sign-up and "Choose a username".
+//  The rules for a username, used by "Choose a username".
 //
 
 import Foundation
@@ -31,7 +31,7 @@ enum Username {
         return isWellFormed(name) ? nil : shapeMessage
     }
 
-    /// Case-insensitive, and callable before an account exists.
+    /// Case-insensitive.
     ///
     /// A courtesy check so the common case gets a clear message. It is not the
     /// guard: profiles_username_lower_key is, and it settles the race between
