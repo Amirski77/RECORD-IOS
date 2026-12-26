@@ -5,7 +5,8 @@ Write PASS or FAIL next to each line. Fix fails one at a time.
 
 Use a test account, never your real one, for anything marked (test account).
 
-Last run: 24 December 2026, iPhone 17 Pro simulator, iOS 26.5.
+Last run: 26 December 2026 for "Sign in with Apple and usernames" and the automatic tests, 24 December for the rest.
+iPhone 17 Pro simulator, iOS 26.5.
 
 - **PASS**: checked in the real app.
 - **PASS (real server)**: checked in the real app, logged in with the test account.
@@ -17,7 +18,7 @@ The first run on a real iPhone was on 24 December. It found the four problems at
 The other lines have not been marked for the iPhone yet.
 
 ## Start
-- [x] Builds with no errors, and all tests pass: **PASS** (32 of 32 tests)
+- [x] Builds with no errors, and all tests pass: **PASS** (53 of 53 tests)
 - [x] First open of the day plays the opening, and the record lands exactly on the Today record (no jump): **PASS**
 - [x] Second open the same day skips it: **PASS**
 - [x] Tapping during the opening skips it: **PASS**
@@ -28,6 +29,29 @@ The other lines have not been marked for the iPhone yet.
 - [x] Wrong password shows a clear message: **PASS (practice server)**
 - [x] Sign out, then log in again: **PASS (practice server)**
 - [x] Delete account (test account): **PASS (practice server)**
+
+## Sign in with Apple and usernames
+To do on a real iPhone. The simulator has no Apple Account, so none of this has been tried yet.
+- [ ] Continue with Apple logs in, and someone new sees "Choose a username": **NOT TESTED**
+- [ ] Closing Apple's sheet shows no error: **NOT TESTED** on screen. An automatic test covers the rule
+- [ ] Log out, then Continue with Apple again: straight into the app, no username page: **NOT TESTED**
+- [ ] An Apple Account with the same email as an old RECORD account opens the old account: **NOT TESTED**
+
+Checked with an email login that has no profile, which takes the same path after Apple's sheet.
+- [x] The Apple button shows on both pages, and opens Apple's prompt: **PASS**. With no Apple Account on the phone, a clear message
+- [x] "Choose a username" shows before anything else: **PASS (practice server)**
+- [x] A taken name in other capitals is refused with a clear message: **PASS (practice server)**
+- [x] Close the app on that page, open it: the page is back: **PASS (practice server)**
+- [x] Log out from that page: **PASS (practice server)**
+- [x] A broken server shows "Can't reach RECORD", never the username page: **PASS (practice server)**
+- [x] A server that hangs shows it after 10 seconds, and a late answer still counts: **PASS (practice server)**
+- [x] An invite opened before logging in connects both people after the username, even if the app was closed in between.
+      The popup waits for the opening to finish: **PASS (practice server)**. Not tried with a real link
+- [x] Someone already logged in gets straight into the app after the update: **PASS (real server)**
+- [x] The database refuses a profile for someone else, or without logging in: **PASS** in a copy of the database on the Mac.
+      The live rules were read and are the same
+- [ ] The database refuses a made-up streak in a new profile: **PARTLY**. It works in the copy.
+      The migration `20261226120000_profile_insert_columns.sql` is not applied to the live database yet
 
 ## Post
 - [x] The big record opens search: **PASS**

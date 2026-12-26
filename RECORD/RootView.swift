@@ -12,40 +12,44 @@ struct RootView: View {
     @StateObject private var session = Session()
     @StateObject private var audio = AudioPlayer()
     @StateObject private var opening = Opening()
-    @State private var isLoggedIn = false
-    @State private var checking = true
-    @State private var pendingInvite: String?
+    @State private var invite = PendingInvite()
     @State private var redeemMessage: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
-            if checking {
-                // brief loading while we check for an existing session
-                Color.recordBG.ignoresSafeArea()
-            } else if isLoggedIn {
+            switch session.account {
+            case .checking:
+                CheckingView()
+            case .signedOut:
+                AuthView()
+            case .needsUsername:
+                ChooseUsernameView()
+            case .unreachable:
+                UnreachableView()
+            case .ready:
                 MainTabView()
                     .overlay {
                         if opening.isPlaying { OpeningView(opening: opening) }
                     }
                     .environmentObject(opening)
-                    .environmentObject(session)
                     .environmentObject(audio)
-            } else {
-                AuthView()
             }
         }
+        .environmentObject(session)
         .recordErrorBanner()
         .onOpenURL { url in
-            // recordapp.live/i/<code>
-            guard url.pathComponents.count >= 3,
-                  url.pathComponents[1] == "i" else { return }
-            pendingInvite = url.pathComponents[2]
-            Task { await redeemPendingInvite() }
+            invite.save(from: url)
+            Task { await useInvite() }
         }
-        // The link can arrive before login finishes (cold launch into
-        // AuthView) — redeeming needs auth.uid(), so retry once it flips.
-        .onChange(of: isLoggedIn) { _, loggedIn in
-            if loggedIn { Task { await redeemPendingInvite() } }
+        // The link can arrive before the person has an account, or a username.
+        // It waits until they have both.
+        .onChange(of: session.account) { _, account in
+            if account == .ready { Task { await useInvite() } }
+        }
+        // An invite that failed without a connection gets another chance here.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await useInvite(quietly: true) } }
         }
         .alert("Invite",
                isPresented: Binding(get: { redeemMessage != nil },
@@ -55,40 +59,30 @@ struct RootView: View {
             Text(redeemMessage ?? "")
         }
         .task {
-            // check if there's already a logged-in session
-            if (try? await supabase.auth.session) != nil {
-                opening.playIfNewDay()
-                isLoggedIn = true
-                checking = false       // show the app now, the name can follow
-                await session.refresh()
-            }
-            checking = false
+            session.onReady = { opening.playIfNewDay() }
 
-            // listen for login/logout changes
+            // Starts with whoever is already logged in, then every change.
+            // The server call runs on its own, so logging out never waits for it.
             for await state in supabase.auth.authStateChanges {
-                let loggedIn = state.session != nil
-                if loggedIn && !isLoggedIn { opening.playIfNewDay() }
-                isLoggedIn = loggedIn
-                if loggedIn {
-                    await session.refresh()
+                if let user = state.session?.user {
+                    Task { await session.signedIn(as: user.id) }
                 } else {
                     audio.stop()   // covers every way out: log out, delete, expiry
                     opening.finish()
-                    session.clear()
+                    session.signedOut()
                 }
             }
         }
     }
 
-    // Consumes pendingInvite exactly once it's redeemable, so the two
-    // triggers above (link arrives, login finishes) can both call this
-    // without redeeming twice.
-    func redeemPendingInvite() async {
-        guard isLoggedIn, let code = pendingInvite else { return }
-        pendingInvite = nil
-        let result = await redeemInvite(code: code)
-        redeemMessage = result.message
+    /// Quietly means: don't mention it if there is still no connection.
+    private func useInvite(quietly: Bool = false) async {
+        guard session.account == .ready, let result = await invite.use() else { return }
+        if quietly && result.reason == "offline" { return }
         if result.ok { session.friendsVersion += 1 }
+        // Someone new sees their first opening right now. Don't cover it.
+        while opening.isPlaying { try? await Task.sleep(for: .milliseconds(100)) }
+        redeemMessage = result.message
     }
 }
 

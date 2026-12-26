@@ -85,7 +85,7 @@ struct UsernameShapeTests {
           arguments: ["ab", "amir", "AMIR", "Donny", "testing",
                       "a_b.c", "user.name_1", "abcdefghijklmnopqrst"])
     func accepts(name: String) {
-        #expect(AuthView.isWellFormed(name))
+        #expect(Username.isWellFormed(name))
     }
 
     @Test("rejects what the constraint rejects",
@@ -93,14 +93,14 @@ struct UsernameShapeTests {
                       "has space", "emoji🙂", "semi;colon", "quote'", "dash-dash",
                       "slash/", "at@sign"])
     func rejects(name: String) {
-        #expect(!AuthView.isWellFormed(name))
+        #expect(!Username.isWellFormed(name))
     }
 
     @Test("the boundary lengths are 2 and 20")
     func boundaries() {
-        #expect(!AuthView.isWellFormed(String(repeating: "a", count: 1)))
-        #expect(AuthView.isWellFormed(String(repeating: "a", count: 2)))
-        #expect(AuthView.isWellFormed(String(repeating: "a", count: 20)))
-        #expect(!AuthView.isWellFormed(String(repeating: "a", count: 21)))
+        #expect(!Username.isWellFormed(String(repeating: "a", count: 1)))
+        #expect(Username.isWellFormed(String(repeating: "a", count: 2)))
+        #expect(Username.isWellFormed(String(repeating: "a", count: 20)))
+        #expect(!Username.isWellFormed(String(repeating: "a", count: 21)))
     }
 }

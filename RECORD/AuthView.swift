@@ -5,6 +5,7 @@
 //  Created by Amir Rashidov on 28.06.2026.
 //
 
+import AuthenticationServices
 import SwiftUI
 import Supabase
 
@@ -16,94 +17,95 @@ struct AuthView: View {
     @State private var username = ""
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var nonce = AppleNonce()
 
     var body: some View {
-        ZStack {
-            Color.recordBG
-                .ignoresSafeArea()
+        AccountPage {
+            Text(isSignUp ? "Create your account" : "Welcome back")
+                .font(.display(34))
+                .foregroundStyle(Color.recordText)
 
-            VStack(alignment: .leading, spacing: 24) {
-                // WORDMARK
-                Text("RECORD")
-                    .font(.display(24))
-                    .tracking(3)
-                    .padding(.leading, 3)
-                    .frame(maxWidth: .infinity)
-                    .foregroundStyle(Color.recordText)
+            // APPLE
+            // White is Apple's own style for dark backgrounds.
+            SignInWithAppleButton(.continue) { request in
+                nonce = AppleNonce()
+                request.requestedScopes = [.email]
+                request.nonce = nonce.hashed
+            } onCompletion: { result in
+                Task { await finishApple(result) }
+            }
+            .signInWithAppleButtonStyle(.white)
+            .frame(height: 56)
+            .clipShape(Capsule())
+            .disabled(isLoading)
 
-                Spacer()
+            Text("or")
+                .font(.sans(15))
+                .foregroundStyle(Color.recordSecondary)
+                .frame(maxWidth: .infinity)
 
-                Text(isSignUp ? "Create your account" : "Welcome back")
-                    .font(.display(34))
-                    .foregroundStyle(Color.recordText)
-                
-                // FIELDS
-                VStack(spacing: 12) {
-                    if isSignUp {
-                        TextField("", text: $username, prompt: Text("Username").foregroundColor(.recordSecondary))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .font(.sans(17))
-                            .padding(16)
-                            .background(Color.recordField)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .foregroundStyle(Color.recordText)
-                    }
-
-                    TextField("", text: $email, prompt: Text("Email").foregroundColor(.recordSecondary))
+            // FIELDS
+            VStack(spacing: 12) {
+                if isSignUp {
+                    TextField("", text: $username, prompt: Text("Username").foregroundColor(.recordSecondary))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .keyboardType(.emailAddress)
-                        .font(.sans(17))
-                        .padding(16)
-                        .background(Color.recordField)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(Color.recordText)
+                        .accountField()
+                }
 
-                    SecureField("", text: $password, prompt: Text("Password").foregroundColor(.recordSecondary))
-                        .font(.sans(17))
-                        .padding(16)
-                        .background(Color.recordField)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(Color.recordText)
-                }
-                // ERROR MESSAGE
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.sans(15))
-                        .foregroundStyle(Color.recordDestructive)
-                }
-                
-                // MAIN BUTTON
-                Button {
-                    Task { await handleAuth() }
-                } label: {
-                    InkButtonLabel(title: isLoading ? "One moment" : (isSignUp ? "Sign up" : "Log in"))
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-                
-                // TOGGLE
-                Button {
-                    isSignUp.toggle()
-                    errorMessage = nil
-                } label: {
-                    Text(isSignUp ? "Already have an account? Log in" : "No account? Sign up")
-                        .font(.sans(15))
-                        .foregroundStyle(Color.recordText)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                TextField("", text: $email, prompt: Text("Email").foregroundColor(.recordSecondary))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.emailAddress)
+                    .accountField()
 
-                Spacer()
-                Spacer()
+                SecureField("", text: $password, prompt: Text("Password").foregroundColor(.recordSecondary))
+                    .submitLabel(.go)
+                    .onSubmit { Task { await handleAuth() } }
+                    .accountField()
             }
-            .padding(24)
+
+            // ERROR MESSAGE
+            if let errorMessage {
+                AccountError(message: errorMessage)
+            }
+
+            // MAIN BUTTON
+            Button {
+                Task { await handleAuth() }
+            } label: {
+                InkButtonLabel(title: isLoading ? "One moment" : (isSignUp ? "Sign up" : "Log in"))
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+
+            // TOGGLE
+            AccountTextButton(title: isSignUp ? "Already have an account? Log in" : "No account? Sign up") {
+                isSignUp.toggle()
+                errorMessage = nil
+            }
+        }
+    }
+
+    /// Apple's sheet has closed, one way or another.
+    func finishApple(_ result: Result<ASAuthorization, Error>) async {
+        errorMessage = nil
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            try await AppleSignIn.finish(result.get(), nonce: nonce)
+        } catch {
+            guard !AppleSignIn.isCancel(error) else { return }
+            AppLog.quiet("sign in with Apple", error)
+            errorMessage = error is URLError
+                ? "No connection. Check your internet and try again."
+                : "Couldn't sign in with Apple. Try again."
         }
     }
 
     func handleAuth() async {
+        guard !isLoading else { return }
         errorMessage = nil //clear old errors
         isLoading = true  // show we're busy
         defer { isLoading = false } // ALWAYS turn off busy when done
@@ -120,7 +122,7 @@ struct AuthView: View {
             if isSignUp, text.contains("duplicate key") || text.contains("database error") {
                 // Almost always profiles_username_lower_key: someone took the
                 // name between the check above and the insert.
-                errorMessage = "That username was just taken. Try another."
+                errorMessage = Username.justTakenMessage
             } else {
                 errorMessage = error.localizedDescription
             }
@@ -130,19 +132,12 @@ struct AuthView: View {
     func signUp() async throws {
         let name = username.trimmingCharacters(in: .whitespaces)
 
-        guard !name.isEmpty else {
-            errorMessage = "Pick a username."
+        if let problem = Username.shapeProblem(name) {
+            errorMessage = problem
             return
         }
-        guard Self.isWellFormed(name) else {
-            errorMessage = "Usernames are 2–20 characters, using letters, numbers, dots or underscores."
-            return
-        }
-        // A courtesy check so the common case gets a clear message. It is not
-        // the guard — profiles_username_lower_key is, and it settles the race
-        // between two people claiming one name at the same moment.
-        guard await isUsernameAvailable(name) else {
-            errorMessage = "“\(name)” is taken. Try another."
+        guard await Username.isAvailable(name) else {
+            errorMessage = Username.takenMessage(name)
             return
         }
 
@@ -156,30 +151,6 @@ struct AuthView: View {
             password: password,
             data: ["username": .string(name)]
         )
-    }
-
-    /// Mirrors the profiles_username_shape constraint, so the message comes
-    /// from here rather than from Postgres.
-    static func isWellFormed(_ name: String) -> Bool {
-        (2...20).contains(name.count)
-            && name.allSatisfy { c in
-                c.isASCII && (c.isLetter || c.isNumber || c == "." || c == "_")
-            }
-    }
-
-    /// Case-insensitive, and callable before an account exists.
-    func isUsernameAvailable(_ name: String) async -> Bool {
-        do {
-            return try await supabase
-                .rpc("username_available", params: ["u": name])
-                .execute()
-                .value
-        } catch {
-            // Couldn't ask. Let the signup attempt and the unique index decide
-            // rather than blocking someone on a network blip.
-            AppLog.quiet("username availability check", error)
-            return true
-        }
     }
 
     func logIn() async throws {
