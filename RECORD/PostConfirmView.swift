@@ -221,6 +221,7 @@ struct PostRow: Decodable {
     let id: Int
 }
 
+#if DEBUG
 #Preview {
     NavigationStack {
         PostConfirmView(song: Song(
@@ -236,5 +237,4 @@ struct PostRow: Decodable {
     }
     .environmentObject(AudioPlayer())
 }
-
-
+#endif

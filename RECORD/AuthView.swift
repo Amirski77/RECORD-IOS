@@ -302,6 +302,7 @@ struct EmailLoginView: View {
     }
 }
 
+#if DEBUG
 #Preview("Login") {
     AuthView(isLeaving: false)
         .environmentObject(Session())
@@ -313,3 +314,4 @@ struct EmailLoginView: View {
         .environmentObject(Session())
         .preferredColorScheme(.dark)
 }
+#endif

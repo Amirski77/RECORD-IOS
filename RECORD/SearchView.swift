@@ -121,8 +121,10 @@ struct SearchView: View {
         }
     }
 }
+#if DEBUG
 #Preview {
     NavigationStack {
         SearchView(path: .constant(NavigationPath()))
     }
 }
+#endif

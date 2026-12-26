@@ -30,6 +30,8 @@ struct AvatarView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     AvatarView(username: "AMIR", size: 40)
 }
+#endif

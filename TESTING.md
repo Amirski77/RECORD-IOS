@@ -25,6 +25,12 @@ The other lines have not been marked for the iPhone yet.
 - [x] Tapping during the opening skips it: **PASS**
 - [x] With Reduce Motion on, it only fades: **PASS**
 
+## Release version (26 December 2026)
+- [x] The release archive builds and is signed. It holds no preview, sample or test code: **PASS**
+- [x] The release version opens on iOS 26.5 and shows Today, Diary and Friends: **PASS (real server)**
+- [ ] Runs on iOS 26.0: **PARTLY**. It builds for 26.0 with no errors, but was only run on 26.5
+- [ ] Upload to TestFlight: **NOT TESTED**
+
 ## Account
 - [x] Wrong password shows a clear message: **PASS (practice server)**
 - [x] Sign out, then log in again: **PASS (practice server)**
